@@ -537,6 +537,14 @@ Path MTU Discovery (PMTUD).  The PMTUD probes are configurable through
 changed, the largest value should be set to
 :member:`ngtcp2_settings.max_tx_udp_payload_size` as well.
 
+Once PMTUD has finished, the size stays the same on that path.  If an
+application learns that the path MTU went down (e.g., sendmsg(2)
+failed with EMSGSIZE), it can call `ngtcp2_conn_restart_pmtud()` with
+the new size (:macro:`NGTCP2_MAX_UDP_PAYLOAD_SIZE` if it does not know
+it).  PMTUD then runs again from that size.  To look for a larger
+size again (e.g., from a timer) without lowering the size, it passes
+the current size.
+
 Packet handling on server side
 ------------------------------
 

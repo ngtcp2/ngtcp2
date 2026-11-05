@@ -119,6 +119,7 @@ static const MunitTest tests[] = {
   munit_void_test(test_ngtcp2_conn_version_negotiation),
   munit_void_test(test_ngtcp2_conn_server_negotiate_version),
   munit_void_test(test_ngtcp2_conn_pmtud_loss),
+  munit_void_test(test_ngtcp2_conn_restart_pmtud),
   munit_void_test(test_ngtcp2_conn_amplification),
   munit_void_test(test_ngtcp2_conn_encode_0rtt_transport_params),
   munit_void_test(test_ngtcp2_conn_create_ack_frame),
@@ -21228,6 +21229,152 @@ void test_ngtcp2_conn_pmtud_loss(void) {
   assert_size(0, ==, conn->pktns.rtb.num_lost_pkts);
   assert_size(0, ==, conn->pktns.rtb.num_lost_ignore_pkts);
   assert_uint64(0, ==, conn->pktns.rtb.cc_bytes_in_flight);
+
+  ngtcp2_conn_del(conn);
+}
+
+static void ack_last_pkt(ngtcp2_conn *conn, ngtcp2_tpe *tpe, ngtcp2_tstamp t) {
+  uint8_t buf[2048];
+  size_t pktlen;
+  ngtcp2_frame fr = {
+    .ack =
+      {
+        .type = NGTCP2_FRAME_ACK,
+        .largest_ack = conn->pktns.tx.last_pkt_num,
+      },
+  };
+
+  pktlen = ngtcp2_tpe_write_1rtt(tpe, buf, sizeof(buf), &fr, 1);
+
+  assert_int(0, ==,
+             ngtcp2_conn_read_pkt(conn, &null_path.path, NULL, buf, pktlen, t));
+}
+
+void test_ngtcp2_conn_restart_pmtud(void) {
+  ngtcp2_conn *conn;
+  uint8_t buf[2048];
+  ngtcp2_ssize spktlen;
+  ngtcp2_tstamp t = 0;
+  ngtcp2_settings settings;
+  ngtcp2_tpe tpe;
+  conn_options opts = {
+    .settings = &settings,
+  };
+
+  client_default_settings(&settings);
+  settings.max_tx_udp_payload_size = 1452;
+  settings.no_tx_udp_payload_size_shaping = 0;
+
+  setup_default_client_with_options(&conn, opts);
+  ngtcp2_tpe_init_conn(&tpe, conn);
+
+  assert_size(NGTCP2_MAX_UDP_PAYLOAD_SIZE, ==,
+              ngtcp2_conn_get_path_max_tx_udp_payload_size2(conn));
+  assert_null(conn->pmtud);
+
+  /* The current size starts discovery, and so does a larger size.
+     The size stays the same. */
+  assert_int(0, ==,
+             ngtcp2_conn_restart_pmtud(conn, NGTCP2_MAX_UDP_PAYLOAD_SIZE));
+  assert_not_null(conn->pmtud);
+
+  ngtcp2_conn_stop_pmtud(conn);
+
+  assert_int(0, ==, ngtcp2_conn_restart_pmtud(conn, 1452));
+  assert_size(NGTCP2_MAX_UDP_PAYLOAD_SIZE, ==,
+              ngtcp2_conn_get_path_max_tx_udp_payload_size2(conn));
+
+  spktlen = ngtcp2_conn_write_pkt(conn, NULL, NULL, buf, sizeof(buf), ++t);
+
+  assert_ptrdiff(1406, ==, spktlen);
+
+  ack_last_pkt(conn, &tpe, ++t);
+
+  assert_size(1406, ==, ngtcp2_conn_get_path_max_tx_udp_payload_size2(conn));
+  assert_size(1406, ==, conn->cstat.max_tx_udp_payload_size);
+
+  /* The size is not known. */
+  assert_int(0, ==,
+             ngtcp2_conn_restart_pmtud(conn, NGTCP2_MAX_UDP_PAYLOAD_SIZE));
+  assert_size(NGTCP2_MAX_UDP_PAYLOAD_SIZE, ==,
+              ngtcp2_conn_get_path_max_tx_udp_payload_size2(conn));
+  assert_size(NGTCP2_MAX_UDP_PAYLOAD_SIZE, ==,
+              conn->cstat.max_tx_udp_payload_size);
+  assert_not_null(conn->pmtud);
+
+  spktlen = ngtcp2_conn_write_pkt(conn, NULL, NULL, buf, sizeof(buf), ++t);
+
+  assert_ptrdiff(1406, ==, spktlen);
+
+  /* The same call does nothing while discovery runs. */
+  assert_int(0, ==,
+             ngtcp2_conn_restart_pmtud(conn, NGTCP2_MAX_UDP_PAYLOAD_SIZE));
+  assert_size(1, ==, conn->pmtud->num_pkts_sent);
+
+  ack_last_pkt(conn, &tpe, ++t);
+
+  assert_size(1406, ==, ngtcp2_conn_get_path_max_tx_udp_payload_size2(conn));
+  assert_size(1444, ==, ngtcp2_pmtud_probelen(conn->pmtud));
+
+  /* A size is used at once, and the larger sizes are probed. */
+  assert_int(0, ==, ngtcp2_conn_restart_pmtud(conn, 1300));
+  assert_size(1300, ==, ngtcp2_conn_get_path_max_tx_udp_payload_size2(conn));
+  assert_size(1300, ==, conn->cstat.max_tx_udp_payload_size);
+
+  spktlen = ngtcp2_conn_write_pkt(conn, NULL, NULL, buf, sizeof(buf), ++t);
+
+  assert_ptrdiff(1406, ==, spktlen);
+
+  /* These sizes do nothing while discovery runs. */
+  assert_int(0, ==, ngtcp2_conn_restart_pmtud(conn, 1300));
+  assert_int(0, ==, ngtcp2_conn_restart_pmtud(conn, 1406));
+  assert_int(0, ==, ngtcp2_conn_restart_pmtud(conn, 1199));
+  assert_size(1300, ==, ngtcp2_conn_get_path_max_tx_udp_payload_size2(conn));
+  assert_size(1, ==, conn->pmtud->num_pkts_sent);
+
+  /* The size was too small. */
+  ack_last_pkt(conn, &tpe, ++t);
+
+  assert_size(1406, ==, ngtcp2_conn_get_path_max_tx_udp_payload_size2(conn));
+
+  /* A smaller size during discovery */
+  assert_int(0, ==, ngtcp2_conn_restart_pmtud(conn, 1300));
+  assert_int(0, ==, ngtcp2_conn_restart_pmtud(conn, 1250));
+  assert_size(1250, ==, ngtcp2_conn_get_path_max_tx_udp_payload_size2(conn));
+  assert_size(1406, ==, ngtcp2_pmtud_probelen(conn->pmtud));
+
+  ngtcp2_conn_del(conn);
+
+  /* Discovery waits until the path is validated. */
+  setup_default_client_with_options(&conn, opts);
+
+  conn->dcid.current.flags &= (uint8_t)~NGTCP2_DCID_FLAG_PATH_VALIDATED;
+  conn->dcid.current.max_udp_payload_size = 1406;
+
+  assert_int(0, ==, ngtcp2_conn_restart_pmtud(conn, 1300));
+  assert_size(1300, ==, ngtcp2_conn_get_path_max_tx_udp_payload_size2(conn));
+  assert_null(conn->pmtud);
+
+  ngtcp2_conn_del(conn);
+
+  /* Nothing happens before the handshake completes. */
+  setup_handshake_client(&conn);
+
+  conn->dcid.current.max_udp_payload_size = 1406;
+
+  assert_int(0, ==, ngtcp2_conn_restart_pmtud(conn, 1300));
+  assert_size(1406, ==, conn->dcid.current.max_udp_payload_size);
+
+  ngtcp2_conn_del(conn);
+
+  /* Nothing happens if PMTUD is disabled. */
+  settings.no_pmtud = 1;
+  setup_default_client_with_options(&conn, opts);
+
+  conn->dcid.current.max_udp_payload_size = 1406;
+
+  assert_int(0, ==, ngtcp2_conn_restart_pmtud(conn, 1300));
+  assert_size(1406, ==, conn->dcid.current.max_udp_payload_size);
 
   ngtcp2_conn_del(conn);
 }

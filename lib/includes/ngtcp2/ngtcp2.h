@@ -6256,6 +6256,51 @@ ngtcp2_conn_get_path_max_tx_udp_payload_size2(const ngtcp2_conn *conn);
 /**
  * @function
  *
+ * `ngtcp2_conn_restart_pmtud` starts Path MTU Discovery again on the
+ * current path, from |udp_payload_size|.  ngtcp2 runs discovery once
+ * per path, and does not notice if the path MTU changes later.
+ *
+ * If an application learns that the path MTU went down (e.g.,
+ * sendmsg(2) failed with EMSGSIZE), it passes the UDP payload size
+ * that the path carries now, or :macro:`NGTCP2_MAX_UDP_PAYLOAD_SIZE`
+ * if it does not know it.  ngtcp2 lowers the size to it at once,
+ * without a probe.  If the size comes from an ICMP message, the
+ * application should validate the message first.
+ *
+ * To look for a larger size again (e.g., from a timer) without
+ * lowering the size, an application passes the current size (see
+ * `ngtcp2_conn_get_path_max_tx_udp_payload_size2`).  A larger size
+ * has the same effect, because ngtcp2 raises the size only after a
+ * probe.
+ *
+ * Discovery then probes the larger sizes as usual.  If the path has
+ * not been validated yet, it starts when the path is validated.
+ *
+ * This function does nothing if:
+ *
+ * - |udp_payload_size| is less than
+ *   :macro:`NGTCP2_MAX_UDP_PAYLOAD_SIZE`.
+ * - Discovery is running, and |udp_payload_size| is not less than the
+ *   current size.  Otherwise an application that calls this function
+ *   for a probe that failed would loop.
+ * - Path MTU Discovery is disabled (see
+ *   :member:`ngtcp2_settings.no_pmtud`).
+ * - The handshake has not completed.
+ *
+ * This function returns 0 if it succeeds, or one of the following
+ * negative error codes:
+ *
+ * :macro:`NGTCP2_ERR_NOMEM`
+ *     Out of memory
+ *
+ * .. version-added:: 1.28.0
+ */
+NGTCP2_EXTERN int ngtcp2_conn_restart_pmtud(ngtcp2_conn *conn,
+                                            size_t udp_payload_size);
+
+/**
+ * @function
+ *
  * `ngtcp2_conn_initiate_immediate_migration` starts connection
  * migration to the given |path|.  Only client can initiate migration.
  * This function does immediate migration; while the path validation

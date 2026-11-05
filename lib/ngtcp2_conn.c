@@ -14393,6 +14393,31 @@ size_t ngtcp2_conn_get_max_tx_udp_payload_size2(const ngtcp2_conn *conn) {
   return conn->local.settings.max_tx_udp_payload_size;
 }
 
+int ngtcp2_conn_restart_pmtud(ngtcp2_conn *conn, size_t udp_payload_size) {
+  if (conn->local.settings.no_pmtud || !conn_is_tls_handshake_completed(conn) ||
+      udp_payload_size < NGTCP2_MAX_UDP_PAYLOAD_SIZE) {
+    return 0;
+  }
+
+  if (udp_payload_size < conn->dcid.current.max_udp_payload_size) {
+    conn->dcid.current.max_udp_payload_size = udp_payload_size;
+    conn->cstat.max_tx_udp_payload_size =
+      ngtcp2_conn_get_path_max_tx_udp_payload_size2(conn);
+  } else if (conn->pmtud) {
+    /* Restarting PMTUD for a probe that failed would loop. */
+    return 0;
+  }
+
+  ngtcp2_conn_stop_pmtud(conn);
+
+  if (!(conn->dcid.current.flags & NGTCP2_DCID_FLAG_PATH_VALIDATED)) {
+    /* PMTUD starts when the path is validated. */
+    return 0;
+  }
+
+  return conn_start_pmtud(conn);
+}
+
 size_t ngtcp2_conn_get_path_max_tx_udp_payload_size(ngtcp2_conn *conn) {
   return ngtcp2_conn_get_path_max_tx_udp_payload_size2(conn);
 }
