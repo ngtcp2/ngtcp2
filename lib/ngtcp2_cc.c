@@ -328,6 +328,7 @@ void ngtcp2_cc_cubic_cc_on_ack_recv(ngtcp2_cc *cc, ngtcp2_conn_stat *cstat,
   int round_start;
   int is_app_limited =
     cubic->rst->rs.is_app_limited && !cubic->rst->is_cwnd_limited;
+  uint64_t weight;
 
   if (ack->bytes_delivered == 0 ||
       in_congestion_recovery(cstat, ack->largest_pkt_sent_ts)) {
@@ -441,22 +442,15 @@ void ngtcp2_cc_cubic_cc_on_ack_recv(ngtcp2_cc *cc, ngtcp2_conn_stat *cstat,
     target = w_cubic_next;
   }
 
-  bytes_acked = ack->bytes_delivered * cstat->max_tx_udp_payload_size;
-  m = (bytes_acked + cubic->current.pending_est_bytes_acked) / cstat->cwnd;
+  weight = cubic->current.w_est < cubic->current.cwnd_prior ? 9 : 17;
+  m = cubic->current.pending_est_bytes_acked +
+      weight * ack->bytes_delivered * cstat->max_tx_udp_payload_size;
 
-  cubic->current.pending_est_bytes_acked += bytes_acked;
-  cubic->current.pending_est_bytes_acked -= m * cstat->cwnd;
-
-  assert(cubic->current.pending_est_bytes_acked < cstat->cwnd);
-
-  if (cubic->current.w_est < cubic->current.cwnd_prior) {
-    cubic->current.w_est += m * 9 / 17;
-  } else {
-    cubic->current.w_est += m;
-  }
+  cubic->current.pending_est_bytes_acked = m % (17 * cstat->cwnd);
+  cubic->current.w_est += m / (17 * cstat->cwnd);
 
   if (cubic->current.w_est > w_cubic) {
-    cstat->cwnd = cubic->current.w_est;
+    cstat->cwnd = ngtcp2_max(cstat->cwnd, cubic->current.w_est);
   } else {
     bytes_acked = (target - cstat->cwnd) * ack->bytes_delivered;
     m = (bytes_acked + cubic->current.pending_bytes_acked) / cstat->cwnd;
