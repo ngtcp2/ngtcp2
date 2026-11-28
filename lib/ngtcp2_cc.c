@@ -397,7 +397,7 @@ void ngtcp2_cc_cubic_cc_on_ack_recv(ngtcp2_cc *cc, ngtcp2_conn_stat *cstat,
   if (cstat->cwnd < cstat->ssthresh) {
     /* slow-start */
     if (!is_app_limited) {
-      if (cubic->hs.css_round) {
+      if (cubic->hs.css_round && cstat->ssthresh == UINT64_MAX) {
         cstat->cwnd += ack->bytes_delivered / NGTCP2_HS_CSS_GROWTH_DIVISOR;
       } else {
         cstat->cwnd += ack->bytes_delivered;
@@ -408,6 +408,10 @@ void ngtcp2_cc_cubic_cc_on_ack_recv(ngtcp2_cc *cc, ngtcp2_conn_stat *cstat,
       ngtcp2_log_infof(cubic->cc.log, NGTCP2_LOG_EVENT_CCA,
                        ack->bytes_delivered,
                        " bytes acked, slow start cwnd=", cstat->cwnd);
+    }
+
+    if (cstat->ssthresh != UINT64_MAX) {
+      return;
     }
 
     if (round_start) {
