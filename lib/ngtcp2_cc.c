@@ -472,13 +472,17 @@ void ngtcp2_cc_cubic_cc_on_ack_recv(ngtcp2_cc *cc, ngtcp2_conn_stat *cstat,
 
   /* congestion avoidance */
   if (cubic->current.epoch_start == UINT64_MAX) {
-    /* Persistent congestion resets these values except for ssthresh.
-       Do the same like when exiting slow start with HyStart++. */
     cubic->current.epoch_start = ts;
-    cubic->current.w_max = cstat->cwnd;
-    cubic->current.k_m = 0;
-    cubic->current.cwnd_prior = cstat->cwnd;
-    cubic->current.w_est = cstat->cwnd;
+
+    if (cubic->current.w_max == 0) {
+      /* Persistent congestion resets these values except for ssthresh.
+         Do the same like when exiting slow start with HyStart++. */
+      cubic->current.epoch_start = ts;
+      cubic->current.w_max = cstat->cwnd;
+      cubic->current.k_m = 0;
+      cubic->current.cwnd_prior = cstat->cwnd;
+      cubic->current.w_est = cstat->cwnd;
+    }
   }
 
   if (is_app_limited) {
@@ -557,7 +561,7 @@ void ngtcp2_cc_cubic_cc_congestion_event(ngtcp2_cc *cc, ngtcp2_conn_stat *cstat,
 
   cstat->congestion_recovery_start_ts = ts;
 
-  cubic->current.epoch_start = ts;
+  cubic->current.epoch_start = UINT64_MAX;
   cubic->current.app_limited_start_ts = UINT64_MAX;
   cubic->current.app_limited_duration = 0;
   cubic->current.pending_bytes_acked = 0;
