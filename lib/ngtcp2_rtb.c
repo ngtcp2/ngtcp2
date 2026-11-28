@@ -1155,6 +1155,7 @@ static int rtb_detect_lost_pkt(ngtcp2_rtb *rtb, ngtcp2_cc_ack *cc_ack,
   ngtcp2_duration loss_delay;
   ngtcp2_ksl_it it;
   ngtcp2_tstamp latest_ts, oldest_ts;
+  ngtcp2_tstamp latest_cc_pkt_sent_ts = UINT64_MAX;
   int64_t last_lost_pkt_num;
   ngtcp2_duration loss_window, congestion_period;
   ngtcp2_cc *cc = rtb->cc;
@@ -1225,11 +1226,17 @@ static int rtb_detect_lost_pkt(ngtcp2_rtb *rtb, ngtcp2_cc_ack *cc_ack,
         }
 
         pkt_bytes_lost = rtb_on_remove(rtb, ent, cstat);
-        if (pkt_bytes_lost && bytes_lost == 0 && cc->on_loss_recovery_start &&
-            cc->on_loss_recovery_start(cc, cstat, latest_ts)) {
-          ++rtb->rst->loss_recovery_id;
-          rtb->rst->loss_recovery_pending = 0;
-          rtb->rst->loss_recovery_undo = 1;
+        if (pkt_bytes_lost && bytes_lost == 0) {
+          /* Entries are visited newest first.  A newer PMTU probe can
+             be lost without contributing to the congestion event. */
+          latest_cc_pkt_sent_ts = ent->ts;
+
+          if (cc->on_loss_recovery_start &&
+              cc->on_loss_recovery_start(cc, cstat, latest_cc_pkt_sent_ts)) {
+            ++rtb->rst->loss_recovery_id;
+            rtb->rst->loss_recovery_pending = 0;
+            rtb->rst->loss_recovery_undo = 1;
+          }
         }
 
         bytes_lost += pkt_bytes_lost;
@@ -1281,7 +1288,7 @@ static int rtb_detect_lost_pkt(ngtcp2_rtb *rtb, ngtcp2_cc_ack *cc_ack,
       cc_ack->bytes_lost = bytes_lost;
 
       if (cc->congestion_event) {
-        cc->congestion_event(cc, cstat, latest_ts, cc_ack, ts);
+        cc->congestion_event(cc, cstat, latest_cc_pkt_sent_ts, cc_ack, ts);
       }
 
       loss_window = latest_ts - oldest_ts;
