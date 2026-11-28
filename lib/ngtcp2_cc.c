@@ -486,6 +486,15 @@ void ngtcp2_cc_cubic_cc_on_ack_recv(ngtcp2_cc *cc, ngtcp2_conn_stat *cstat,
                    " w_est=", cubic->current.w_est);
 }
 
+static uint64_t compute_k_radicand(uint64_t cwnd_delta,
+                                   size_t max_udp_payload_size) {
+  const uint64_t scale = 5ULL << 29;
+  uint64_t q = cwnd_delta / max_udp_payload_size;
+  uint64_t r = cwnd_delta % max_udp_payload_size;
+
+  return q * scale + r * scale / max_udp_payload_size;
+}
+
 void ngtcp2_cc_cubic_cc_congestion_event(ngtcp2_cc *cc, ngtcp2_conn_stat *cstat,
                                          ngtcp2_tstamp sent_ts,
                                          const ngtcp2_cc_ack *ack,
@@ -542,7 +551,7 @@ void ngtcp2_cc_cubic_cc_congestion_event(ngtcp2_cc *cc, ngtcp2_conn_stat *cstat,
   cwnd_delta = cubic->current.w_max - cstat->cwnd;
 
   cubic->current.k_m =
-    ngtcp2_cbrt((cwnd_delta << 30) * 10 / 4 / cstat->max_tx_udp_payload_size);
+    ngtcp2_cbrt(compute_k_radicand(cwnd_delta, cstat->max_tx_udp_payload_size));
 
   set_pacing_rate(cstat);
 
