@@ -123,7 +123,8 @@ void ngtcp2_cc_reno_init(ngtcp2_cc_reno *reno, ngtcp2_log *log,
 
 static int in_congestion_recovery(const ngtcp2_conn_stat *cstat,
                                   ngtcp2_tstamp sent_time) {
-  return cstat->congestion_recovery_start_ts != UINT64_MAX &&
+  return sent_time != UINT64_MAX &&
+         cstat->congestion_recovery_start_ts != UINT64_MAX &&
          sent_time <= cstat->congestion_recovery_start_ts;
 }
 
@@ -331,7 +332,7 @@ void ngtcp2_cc_cubic_cc_on_ack_recv(ngtcp2_cc *cc, ngtcp2_conn_stat *cstat,
   uint64_t weight;
 
   if (ack->bytes_delivered == 0 ||
-      in_congestion_recovery(cstat, ack->largest_pkt_sent_ts)) {
+      in_congestion_recovery(cstat, ack->latest_acked_pkt_sent_ts)) {
     return;
   }
 
