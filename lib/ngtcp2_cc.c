@@ -234,6 +234,41 @@ static void cubic_cc_reset(ngtcp2_cc_cubic *cubic, ngtcp2_conn_stat *cstat) {
   init_pacing_rate(cstat);
 }
 
+static void cubic_cc_end_app_limited(ngtcp2_cubic_vars *v, ngtcp2_tstamp ts) {
+  if (v->app_limited_start_ts == UINT64_MAX) {
+    return;
+  }
+
+  v->app_limited_duration += ts - v->app_limited_start_ts;
+  v->app_limited_start_ts = UINT64_MAX;
+}
+
+static void cubic_cc_on_pkt_sent(ngtcp2_cc *cc, ngtcp2_conn_stat *cstat,
+                                 const ngtcp2_cc_pkt *pkt) {
+  ngtcp2_cc_cubic *cubic = ngtcp2_struct_of(cc, ngtcp2_cc_cubic, cc);
+  ngtcp2_cubic_vars *v = &cubic->current;
+  ngtcp2_tstamp idle_start_ts;
+  size_t i;
+
+  if (cstat->bytes_in_flight || !cubic->rst->app_limited ||
+      v->epoch_start == UINT64_MAX) {
+    return;
+  }
+
+  /* This send ends a gap with no packets in flight.  Start at the
+     last delivery or send, whichever is later, and merge any pause
+     already observed while processing ACKs. */
+  idle_start_ts = ngtcp2_max(cubic->rst->delivered_ts, v->epoch_start);
+  for (i = NGTCP2_PKTNS_ID_INITIAL; i < NGTCP2_PKTNS_ID_MAX; ++i) {
+    if (cstat->last_tx_pkt_ts[i] != UINT64_MAX) {
+      idle_start_ts = ngtcp2_max(idle_start_ts, cstat->last_tx_pkt_ts[i]);
+    }
+  }
+
+  v->app_limited_start_ts = ngtcp2_min(v->app_limited_start_ts, idle_start_ts);
+  cubic_cc_end_app_limited(v, pkt->sent_ts);
+}
+
 void ngtcp2_cc_cubic_init(ngtcp2_cc_cubic *cubic, ngtcp2_log *log,
                           ngtcp2_conn_stat *cstat, ngtcp2_rst *rst) {
   *cubic = (ngtcp2_cc_cubic){
@@ -241,6 +276,7 @@ void ngtcp2_cc_cubic_init(ngtcp2_cc_cubic *cubic, ngtcp2_log *log,
       {
         .log = log,
         .on_ack_recv = ngtcp2_cc_cubic_cc_on_ack_recv,
+        .on_pkt_sent = cubic_cc_on_pkt_sent,
         .congestion_event = ngtcp2_cc_cubic_cc_congestion_event,
         .on_spurious_congestion = ngtcp2_cc_cubic_cc_on_spurious_congestion,
         .on_persistent_congestion = ngtcp2_cc_cubic_cc_on_persistent_congestion,
@@ -437,11 +473,7 @@ void ngtcp2_cc_cubic_cc_on_ack_recv(ngtcp2_cc *cc, ngtcp2_conn_stat *cstat,
     return;
   }
 
-  if (cubic->current.app_limited_start_ts != UINT64_MAX) {
-    cubic->current.app_limited_duration +=
-      ts - cubic->current.app_limited_start_ts;
-    cubic->current.app_limited_start_ts = UINT64_MAX;
-  }
+  cubic_cc_end_app_limited(&cubic->current, ts);
 
   w_cubic = cubic_cc_compute_w_cubic(cubic, cstat,
                                      ts - cubic->current.app_limited_duration);

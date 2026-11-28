@@ -344,8 +344,9 @@ typedef struct ngtcp2_cubic_vars {
   /* app_limited_start_ts is the timestamp where app limited period
      started. */
   ngtcp2_tstamp app_limited_start_ts;
-  /* app_limited_duration is the cumulative duration where a
-     connection is under app limited when ACK is received. */
+  /* app_limited_duration is the cumulative time excluded from the
+     congestion avoidance epoch due to application-limited
+     behavior. */
   ngtcp2_duration app_limited_duration;
   uint64_t pending_bytes_acked;
   uint64_t pending_est_bytes_acked;
