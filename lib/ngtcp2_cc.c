@@ -368,18 +368,22 @@ void ngtcp2_cc_cubic_cc_on_ack_recv(ngtcp2_cc *cc, ngtcp2_conn_stat *cstat,
       }
     }
 
-    cubic->hs.current_round_min_rtt =
-      ngtcp2_min(cubic->hs.current_round_min_rtt, ack->rtt);
-    ++cubic->hs.rtt_sample_count;
+    if (ack->rtt != UINT64_MAX) {
+      cubic->hs.current_round_min_rtt =
+        ngtcp2_min(cubic->hs.current_round_min_rtt, ack->rtt);
+      ++cubic->hs.rtt_sample_count;
+    }
 
     if (cubic->hs.css_round) {
-      if (cubic->hs.current_round_min_rtt < cubic->hs.css_baseline_min_rtt) {
+      if (cubic->hs.rtt_sample_count >= NGTCP2_HS_N_RTT_SAMPLE &&
+          cubic->hs.current_round_min_rtt < cubic->hs.css_baseline_min_rtt) {
         cubic->hs.css_baseline_min_rtt = UINT64_MAX;
         cubic->hs.css_round = 0;
         return;
       }
 
-      if (cubic->hs.css_round >= NGTCP2_HS_CSS_ROUNDS) {
+      /* css_round includes the round currently in progress. */
+      if (cubic->hs.css_round > NGTCP2_HS_CSS_ROUNDS) {
         ngtcp2_log_info(cubic->cc.log, NGTCP2_LOG_EVENT_CCA,
                         "HyStart++ exit slow start");
 
