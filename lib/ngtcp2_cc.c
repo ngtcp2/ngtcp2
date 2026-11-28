@@ -483,7 +483,11 @@ void ngtcp2_cc_cubic_cc_on_ack_recv(ngtcp2_cc *cc, ngtcp2_conn_stat *cstat,
       cubic->current.epoch_start = ts;
       cubic->current.w_max = cstat->cwnd;
       cubic->current.k_m = 0;
-      cubic->current.cwnd_prior = cstat->cwnd;
+
+      if (cubic->current.cwnd_prior == 0) {
+        cubic->current.cwnd_prior = cstat->cwnd;
+      }
+
       cubic->current.w_est = cstat->cwnd;
     }
   }
@@ -638,9 +642,11 @@ void ngtcp2_cc_cubic_cc_on_persistent_congestion(ngtcp2_cc *cc,
                                                  ngtcp2_conn_stat *cstat,
                                                  ngtcp2_tstamp ts) {
   ngtcp2_cc_cubic *cubic = ngtcp2_struct_of(cc, ngtcp2_cc_cubic, cc);
+  uint64_t cwnd_prior = cubic->current.cwnd_prior;
   (void)ts;
 
   cubic_cc_reset(cubic, cstat);
+  cubic->current.cwnd_prior = cwnd_prior;
 
   cstat->cwnd = 2 * cstat->max_tx_udp_payload_size;
   cstat->congestion_recovery_start_ts = UINT64_MAX;
