@@ -250,8 +250,7 @@ static void cubic_cc_on_pkt_sent(ngtcp2_cc *cc, ngtcp2_conn_stat *cstat,
   ngtcp2_tstamp idle_start_ts;
   size_t i;
 
-  if (cstat->bytes_in_flight || !cubic->rst->app_limited ||
-      v->epoch_start == UINT64_MAX) {
+  if (cstat->bytes_in_flight || v->epoch_start == UINT64_MAX) {
     return;
   }
 
