@@ -3901,7 +3901,9 @@ static ngtcp2_ssize conn_write_pkt(ngtcp2_conn *conn, ngtcp2_pkt_info *pi,
         strm =
           ngtcp2_conn_find_stream(conn, (*pfrc)->fr.reset_stream.stream_id);
         if (strm == NULL ||
-            !ngtcp2_strm_require_retransmit_reset_stream(strm)) {
+            !ngtcp2_strm_require_retransmit_reset_stream(strm) ||
+            ((*pfrc)->fr.reset_stream.type == NGTCP2_FRAME_RESET_STREAM_AT &&
+             strm->tx.reset_stream_at == 0)) {
           frc = *pfrc;
           *pfrc = (*pfrc)->next;
           ngtcp2_frame_chain_objalloc_del(frc, &conn->frc_objalloc, conn->mem);
@@ -8015,15 +8017,24 @@ static int conn_recv_stream(ngtcp2_conn *conn, const ngtcp2_stream *fr,
  */
 static int conn_reset_stream(ngtcp2_conn *conn, uint32_t flags,
                              ngtcp2_strm *strm, uint64_t app_error_code) {
-  strm->flags |= NGTCP2_STRM_FLAG_SEND_RESET_STREAM |
-                 NGTCP2_STRM_FLAG_TX_RESET_STREAM_APP_ERROR_CODE_SET;
-  strm->tx.reset_stream_app_error_code = app_error_code;
+  /* This function might enter twice if the stream was shutdown with
+     reliable_size > 0.  On STOP_SENDING afterwards, this function is
+     called again with flags == 0. */
+  strm->flags |= NGTCP2_STRM_FLAG_SEND_RESET_STREAM;
+
+  if (!(strm->flags & NGTCP2_STRM_FLAG_TX_RESET_STREAM_APP_ERROR_CODE_SET)) {
+    strm->tx.reset_stream_app_error_code = app_error_code;
+    strm->flags |= NGTCP2_STRM_FLAG_TX_RESET_STREAM_APP_ERROR_CODE_SET;
+  }
 
   assert(conn->remote.transport_params);
 
   if (conn->remote.transport_params->reset_stream_at &&
       (flags & NGTCP2_SHUT_STREAM_FLAG_FLUSH)) {
     strm->tx.reset_stream_at = strm->tx.offset;
+  } else {
+    strm->tx.reset_stream_at = 0;
+    strm->flags &= ~NGTCP2_STRM_FLAG_RESET_STREAM_ACKED;
   }
 
   return ngtcp2_conn_tx_strmq_push_if_not(conn, strm);
@@ -8371,7 +8382,8 @@ static int conn_recv_stop_sending(ngtcp2_conn *conn,
   /* No RESET_STREAM is required if we have sent FIN and all data have
      been acknowledged. */
   if (!ngtcp2_strm_is_all_tx_data_fin_acked(strm) &&
-      !(strm->flags & NGTCP2_STRM_FLAG_RESET_STREAM)) {
+      (!(strm->flags & NGTCP2_STRM_FLAG_RESET_STREAM) ||
+       strm->tx.reset_stream_at)) {
     strm->flags |= NGTCP2_STRM_FLAG_RESET_STREAM;
 
     rv = conn_reset_stream(conn, NGTCP2_SHUT_STREAM_FLAG_NONE, strm,
