@@ -798,6 +798,8 @@ static void conn_verify_ecn(ngtcp2_conn *conn, ngtcp2_pktns *pktns,
                             ngtcp2_cc *cc, ngtcp2_conn_stat *cstat,
                             const ngtcp2_ack *fr, size_t ecn_acked,
                             ngtcp2_cc_ack *cc_ack, ngtcp2_tstamp ts) {
+  ngtcp2_tstamp sent_ts;
+
   if (conn->tx.ecn.state == NGTCP2_ECN_STATE_FAILED) {
     return;
   }
@@ -827,9 +829,16 @@ static void conn_verify_ecn(ngtcp2_conn *conn, ngtcp2_pktns *pktns,
     if (fr->ecn.ce > pktns->acktr.ecn.ack.ce) {
       cc_ack->ecn_ce = 1;
 
-      if (cc->congestion_event && cc_ack->largest_pkt_sent_ts != UINT64_MAX) {
-        cc->congestion_event(cc, cstat, cc_ack->largest_pkt_sent_ts, cc_ack,
-                             ts);
+      if (cc_ack->largest_pkt_sent_ts != UINT64_MAX) {
+        sent_ts = cc_ack->largest_pkt_sent_ts;
+      } else if (cc_ack->latest_acked_pkt_sent_ts != UINT64_MAX) {
+        sent_ts = cc_ack->latest_acked_pkt_sent_ts;
+      } else {
+        sent_ts = UINT64_MAX;
+      }
+
+      if (cc->congestion_event && sent_ts != UINT64_MAX) {
+        cc->congestion_event(cc, cstat, sent_ts, cc_ack, ts);
       }
 
       /* Only pass CE feedback for the current path to ACK processing.
@@ -1146,6 +1155,7 @@ static int rtb_detect_lost_pkt(ngtcp2_rtb *rtb, ngtcp2_cc_ack *cc_ack,
   ngtcp2_duration loss_delay;
   ngtcp2_ksl_it it;
   ngtcp2_tstamp latest_ts, oldest_ts;
+  ngtcp2_tstamp latest_cc_pkt_sent_ts = UINT64_MAX;
   int64_t last_lost_pkt_num;
   ngtcp2_duration loss_window, congestion_period;
   ngtcp2_cc *cc = rtb->cc;
@@ -1174,10 +1184,8 @@ static int rtb_detect_lost_pkt(ngtcp2_rtb *rtb, ngtcp2_cc_ack *cc_ack,
     if (rtb_pkt_lost(rtb, cstat, ent, loss_delay, (size_t)pkt_thres, pktns,
                      ts)) {
       /* All entries from ent are considered to be lost. */
-      latest_ts = oldest_ts = ent->ts;
-      /* +1 to pick this packet for persistent congestion in the
-         following loop. */
-      last_lost_pkt_num = ent->hd.pkt_num + 1;
+      latest_ts = oldest_ts = UINT64_MAX;
+      last_lost_pkt_num = -1;
       max_ack_delay = conn->remote.transport_params
                         ? conn->remote.transport_params->max_ack_delay
                         : 0;
@@ -1193,9 +1201,21 @@ static int rtb_detect_lost_pkt(ngtcp2_rtb *rtb, ngtcp2_cc_ack *cc_ack,
       for (; !ngtcp2_ksl_it_end(&it); ngtcp2_ksl_it_next(&it)) {
         ent = ngtcp2_ksl_it_get(&it);
 
-        if (last_lost_pkt_num == ent->hd.pkt_num + 1 && ent->ts >= start_ts) {
+        if (latest_ts == UINT64_MAX) {
+          if (ent->ts >= start_ts &&
+              !(ent->flags & (NGTCP2_RTB_ENTRY_FLAG_PMTUD_PROBE |
+                              NGTCP2_RTB_ENTRY_FLAG_SKIP))) {
+            latest_ts = oldest_ts = ent->ts;
+            last_lost_pkt_num = ent->hd.pkt_num;
+          }
+        } else if (last_lost_pkt_num == ent->hd.pkt_num + 1 &&
+                   ent->ts >= start_ts) {
           last_lost_pkt_num = ent->hd.pkt_num;
-          oldest_ts = ent->ts;
+
+          if (!(ent->flags & (NGTCP2_RTB_ENTRY_FLAG_PMTUD_PROBE |
+                              NGTCP2_RTB_ENTRY_FLAG_SKIP))) {
+            oldest_ts = ent->ts;
+          }
         } else {
           last_lost_pkt_num = -1;
         }
@@ -1216,11 +1236,17 @@ static int rtb_detect_lost_pkt(ngtcp2_rtb *rtb, ngtcp2_cc_ack *cc_ack,
         }
 
         pkt_bytes_lost = rtb_on_remove(rtb, ent, cstat);
-        if (pkt_bytes_lost && bytes_lost == 0 && cc->on_loss_recovery_start &&
-            cc->on_loss_recovery_start(cc, cstat, latest_ts)) {
-          ++rtb->rst->loss_recovery_id;
-          rtb->rst->loss_recovery_pending = 0;
-          rtb->rst->loss_recovery_undo = 1;
+        if (pkt_bytes_lost && bytes_lost == 0) {
+          /* Entries are visited newest first.  A newer PMTU probe can
+             be lost without contributing to the congestion event. */
+          latest_cc_pkt_sent_ts = ent->ts;
+
+          if (cc->on_loss_recovery_start &&
+              cc->on_loss_recovery_start(cc, cstat, latest_cc_pkt_sent_ts)) {
+            ++rtb->rst->loss_recovery_id;
+            rtb->rst->loss_recovery_pending = 0;
+            rtb->rst->loss_recovery_undo = 1;
+          }
         }
 
         bytes_lost += pkt_bytes_lost;
@@ -1272,7 +1298,7 @@ static int rtb_detect_lost_pkt(ngtcp2_rtb *rtb, ngtcp2_cc_ack *cc_ack,
       cc_ack->bytes_lost = bytes_lost;
 
       if (cc->congestion_event) {
-        cc->congestion_event(cc, cstat, latest_ts, cc_ack, ts);
+        cc->congestion_event(cc, cstat, latest_cc_pkt_sent_ts, cc_ack, ts);
       }
 
       loss_window = latest_ts - oldest_ts;
