@@ -160,7 +160,7 @@ ngtcp2_ssize ngtcp2_strm_recv_reordering(ngtcp2_strm *strm, const uint8_t *data,
   }
 
   if (strm_rob_heavily_fragmented(strm)) {
-    return NGTCP2_ERR_INTERNAL;
+    return NGTCP2_ERR_EXCESSIVE_LOAD;
   }
 
   return nwrite;
@@ -177,7 +177,7 @@ int ngtcp2_strm_update_rx_offset(ngtcp2_strm *strm, uint64_t offset) {
   /* Advancing the read offset shrinks the range that backs the
      remaining gaps. */
   if (strm_rob_heavily_fragmented(strm)) {
-    return NGTCP2_ERR_INTERNAL;
+    return NGTCP2_ERR_EXCESSIVE_LOAD;
   }
 
   return 0;
@@ -214,7 +214,7 @@ int ngtcp2_strm_streamfrq_push(ngtcp2_strm *strm, ngtcp2_frame_chain *frc) {
       return rv;
     }
   } else if (ngtcp2_ksl_len(strm->tx.streamfrq) >= 8000) {
-    return NGTCP2_ERR_INTERNAL;
+    return NGTCP2_ERR_EXCESSIVE_LOAD;
   }
 
   return ngtcp2_ksl_insert(strm->tx.streamfrq, NULL, &frc->fr.stream.offset,
@@ -761,7 +761,7 @@ int ngtcp2_strm_ack_data(ngtcp2_strm *strm, uint64_t offset, uint64_t len) {
   }
 
   if (ngtcp2_ksl_len(&strm->tx.acked_offset->gap) >= 4000) {
-    return NGTCP2_ERR_INTERNAL;
+    return NGTCP2_ERR_EXCESSIVE_LOAD;
   }
 
   return 0;

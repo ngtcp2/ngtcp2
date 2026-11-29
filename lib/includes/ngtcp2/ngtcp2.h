@@ -810,6 +810,15 @@ typedef struct NGTCP2_ALIGN(8) ngtcp2_pkt_info {
  * callback function failed.
  */
 #define NGTCP2_ERR_CALLBACK_FAILURE -502
+/**
+ * @macro
+ *
+ * :macro:`NGTCP2_ERR_EXCESSIVE_LOAD` indicates that the remote
+ * endpoint exhibits the behavior that causes the excessive load to
+ * the local endpoint or the application performs actions that cause
+ * excessive load.
+ */
+#define NGTCP2_ERR_EXCESSIVE_LOAD -503
 
 /**
  * @macrosection
