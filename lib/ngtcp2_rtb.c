@@ -396,7 +396,9 @@ static ngtcp2_ssize rtb_reclaim_frame(ngtcp2_rtb *rtb, uint8_t flags,
     case NGTCP2_FRAME_RESET_STREAM:
     case NGTCP2_FRAME_RESET_STREAM_AT:
       strm = ngtcp2_conn_find_stream(conn, fr->reset_stream.stream_id);
-      if (strm == NULL || !ngtcp2_strm_require_retransmit_reset_stream(strm)) {
+      if (strm == NULL || !ngtcp2_strm_require_retransmit_reset_stream(strm) ||
+          (fr->reset_stream.type == NGTCP2_FRAME_RESET_STREAM_AT &&
+           strm->tx.reset_stream_at == 0)) {
         continue;
       }
 
@@ -743,7 +745,9 @@ static int process_acked_pkt(ngtcp2_rtb_entry *ent, ngtcp2_conn *conn,
     case NGTCP2_FRAME_RESET_STREAM:
     case NGTCP2_FRAME_RESET_STREAM_AT:
       strm = ngtcp2_conn_find_stream(conn, frc->fr.reset_stream.stream_id);
-      if (strm == NULL) {
+      if (strm == NULL ||
+          (frc->fr.reset_stream.type == NGTCP2_FRAME_RESET_STREAM_AT &&
+           strm->tx.reset_stream_at == 0)) {
         break;
       }
 
