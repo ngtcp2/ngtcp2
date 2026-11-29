@@ -1184,10 +1184,8 @@ static int rtb_detect_lost_pkt(ngtcp2_rtb *rtb, ngtcp2_cc_ack *cc_ack,
     if (rtb_pkt_lost(rtb, cstat, ent, loss_delay, (size_t)pkt_thres, pktns,
                      ts)) {
       /* All entries from ent are considered to be lost. */
-      latest_ts = oldest_ts = ent->ts;
-      /* +1 to pick this packet for persistent congestion in the
-         following loop. */
-      last_lost_pkt_num = ent->hd.pkt_num + 1;
+      latest_ts = oldest_ts = UINT64_MAX;
+      last_lost_pkt_num = -1;
       max_ack_delay = conn->remote.transport_params
                         ? conn->remote.transport_params->max_ack_delay
                         : 0;
@@ -1203,9 +1201,21 @@ static int rtb_detect_lost_pkt(ngtcp2_rtb *rtb, ngtcp2_cc_ack *cc_ack,
       for (; !ngtcp2_ksl_it_end(&it); ngtcp2_ksl_it_next(&it)) {
         ent = ngtcp2_ksl_it_get(&it);
 
-        if (last_lost_pkt_num == ent->hd.pkt_num + 1 && ent->ts >= start_ts) {
+        if (latest_ts == UINT64_MAX) {
+          if (ent->ts >= start_ts &&
+              !(ent->flags & (NGTCP2_RTB_ENTRY_FLAG_PMTUD_PROBE |
+                              NGTCP2_RTB_ENTRY_FLAG_SKIP))) {
+            latest_ts = oldest_ts = ent->ts;
+            last_lost_pkt_num = ent->hd.pkt_num;
+          }
+        } else if (last_lost_pkt_num == ent->hd.pkt_num + 1 &&
+                   ent->ts >= start_ts) {
           last_lost_pkt_num = ent->hd.pkt_num;
-          oldest_ts = ent->ts;
+
+          if (!(ent->flags & (NGTCP2_RTB_ENTRY_FLAG_PMTUD_PROBE |
+                              NGTCP2_RTB_ENTRY_FLAG_SKIP))) {
+            oldest_ts = ent->ts;
+          }
         } else {
           last_lost_pkt_num = -1;
         }
