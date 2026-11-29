@@ -970,7 +970,7 @@ void test_ngtcp2_strm_recv_reordering(void) {
 
   nwrite = ngtcp2_strm_recv_reordering(&strm, nulldata, 1, offset);
 
-  assert_ptrdiff(NGTCP2_ERR_INTERNAL, ==, nwrite);
+  assert_ptrdiff(NGTCP2_ERR_EXCESSIVE_LOAD, ==, nwrite);
 
   ngtcp2_strm_free(&strm);
 
@@ -1008,7 +1008,7 @@ void test_ngtcp2_strm_recv_reordering(void) {
 
   nwrite = ngtcp2_strm_recv_reordering(&strm, nulldata, 1, offset);
 
-  assert_ptrdiff(NGTCP2_ERR_INTERNAL, ==, nwrite);
+  assert_ptrdiff(NGTCP2_ERR_EXCESSIVE_LOAD, ==, nwrite);
 
   ngtcp2_strm_free(&strm);
 
@@ -1032,7 +1032,7 @@ void test_ngtcp2_strm_recv_reordering(void) {
 
   rv = ngtcp2_strm_update_rx_offset(&strm, offset - 1);
 
-  assert_int(NGTCP2_ERR_INTERNAL, ==, rv);
+  assert_int(NGTCP2_ERR_EXCESSIVE_LOAD, ==, rv);
 
   ngtcp2_strm_free(&strm);
 }

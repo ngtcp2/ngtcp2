@@ -2366,7 +2366,7 @@ static uint8_t conn_pkt_flags_short(const ngtcp2_conn *conn) {
  *
  * NGTCP2_ERR_NOMEM
  *     Out of memory
- * NGTCP2_ERR_INTERNAL
+ * NGTCP2_ERR_EXCESSIVE_LOAD
  *     Too many frames are queued for retransmission.
  */
 static int conn_cut_crypto_frame(ngtcp2_conn *conn, ngtcp2_frame_chain *frc,
@@ -2477,7 +2477,7 @@ static int conn_cut_crypto_frame(ngtcp2_conn *conn, ngtcp2_frame_chain *frc,
  *
  * NGTCP2_ERR_NOMEM
  *     Out of memory
- * NGTCP2_ERR_INTERNAL
+ * NGTCP2_ERR_EXCESSIVE_LOAD
  *     Too many frames are queued for retransmission.
  */
 static ngtcp2_ssize
@@ -5992,7 +5992,7 @@ static void assign_recved_ack_delay_unscaled(ngtcp2_ack *fr,
  *     Stream ID exceeds allowed limit.
  * NGTCP2_ERR_NOMEM
  *     Out of memory.
- * NGTCP2_ERR_INTERNAL
+ * NGTCP2_ERR_EXCESSIVE_LOAD
  *     Suspicious remote endpoint activity exceeded threshold.
  */
 static int conn_recv_max_stream_data(ngtcp2_conn *conn,
@@ -6028,7 +6028,7 @@ static int conn_recv_max_stream_data(ngtcp2_conn *conn,
     if (local_stream) {
       /* Stream has been closed. */
       if (ngtcp2_ratelim_drain(&conn->glitch_rlim, 1, ts) != 0) {
-        return NGTCP2_ERR_INTERNAL;
+        return NGTCP2_ERR_EXCESSIVE_LOAD;
       }
 
       return 0;
@@ -6042,7 +6042,7 @@ static int conn_recv_max_stream_data(ngtcp2_conn *conn,
       assert(rv == NGTCP2_ERR_STREAM_IN_USE);
       /* Stream has been closed. */
       if (ngtcp2_ratelim_drain(&conn->glitch_rlim, 1, ts) != 0) {
-        return NGTCP2_ERR_INTERNAL;
+        return NGTCP2_ERR_EXCESSIVE_LOAD;
       }
 
       return 0;
@@ -6786,7 +6786,7 @@ static int conn_process_buffered_protected_pkt(ngtcp2_conn *conn,
  *     TLS stack reported error.
  * NGTCP2_ERR_PROTO
  *     Generic QUIC protocol error.
- * NGTCP2_ERR_INTERNAL
+ * NGTCP2_ERR_EXCESSIVE_LOAD
  *     Suspicious remote endpoint activity exceeded threshold.
  * NGTCP2_ERR_AEAD_LIMIT_REACHED
  *     The number of packets that fail authentication reached the
@@ -7624,7 +7624,7 @@ static int conn_emit_pending_stream_data(ngtcp2_conn *conn, ngtcp2_strm *strm,
  *     The end offset exceeds the maximum value.
  * NGTCP2_ERR_CALLBACK_FAILURE
  *     User-defined callback function failed.
- * NGTCP2_ERR_INTERNAL
+ * NGTCP2_ERR_EXCESSIVE_LOAD
  *     Suspicious remote endpoint activity exceeded threshold.
  */
 static int conn_recv_crypto(ngtcp2_conn *conn,
@@ -7640,7 +7640,7 @@ static int conn_recv_crypto(ngtcp2_conn *conn,
   if (fr->datacnt == 0) {
     if (encryption_level != NGTCP2_ENCRYPTION_LEVEL_INITIAL &&
         ngtcp2_ratelim_drain(&conn->glitch_rlim, 1, ts) != 0) {
-      return NGTCP2_ERR_INTERNAL;
+      return NGTCP2_ERR_EXCESSIVE_LOAD;
     }
 
     return 0;
@@ -7678,7 +7678,7 @@ static int conn_recv_crypto(ngtcp2_conn *conn,
   if (fr_end_offset <= rx_offset) {
     if (encryption_level != NGTCP2_ENCRYPTION_LEVEL_INITIAL &&
         ngtcp2_ratelim_drain(&conn->glitch_rlim, 1, ts) != 0) {
-      return NGTCP2_ERR_INTERNAL;
+      return NGTCP2_ERR_EXCESSIVE_LOAD;
     }
 
     if (conn->server &&
@@ -7749,7 +7749,7 @@ static int conn_recv_crypto(ngtcp2_conn *conn,
 
   if (encryption_level != NGTCP2_ENCRYPTION_LEVEL_INITIAL && nwrite == 0 &&
       ngtcp2_ratelim_drain(&conn->glitch_rlim, 1, ts) != 0) {
-    return NGTCP2_ERR_INTERNAL;
+    return NGTCP2_ERR_EXCESSIVE_LOAD;
   }
 
   return 0;
@@ -7786,7 +7786,7 @@ static int conn_max_data_violated(const ngtcp2_conn *conn, uint64_t datalen) {
  * NGTCP2_ERR_FINAL_SIZE
  *     STREAM frame has strictly larger end offset than it is
  *     permitted.
- * NGTCP2_ERR_INTERNAL
+ * NGTCP2_ERR_EXCESSIVE_LOAD;
  *     Suspicious remote endpoint activity exceeded threshold.
  */
 static int conn_recv_stream(ngtcp2_conn *conn, const ngtcp2_stream *fr,
@@ -7835,7 +7835,7 @@ static int conn_recv_stream(ngtcp2_conn *conn, const ngtcp2_stream *fr,
     if (local_stream) {
       /* The stream has been closed. */
       if (ngtcp2_ratelim_drain(&conn->glitch_rlim, 1, ts) != 0) {
-        return NGTCP2_ERR_INTERNAL;
+        return NGTCP2_ERR_EXCESSIVE_LOAD;
       }
 
       return 0;
@@ -7849,7 +7849,7 @@ static int conn_recv_stream(ngtcp2_conn *conn, const ngtcp2_stream *fr,
       assert(rv == NGTCP2_ERR_STREAM_IN_USE);
       /* The stream has been closed. */
       if (ngtcp2_ratelim_drain(&conn->glitch_rlim, 1, ts) != 0) {
-        return NGTCP2_ERR_INTERNAL;
+        return NGTCP2_ERR_EXCESSIVE_LOAD;
       }
 
       return 0;
@@ -8063,7 +8063,7 @@ handle_max_remote_streams_extension(uint64_t *punsent_max_remote_streams,
  *     NGTCP2_MAX_VARINT.
  * NGTCP2_ERR_FINAL_SIZE
  *     The final offset is strictly larger than it is permitted.
- * NGTCP2_ERR_INTERNAL
+ * NGTCP2_ERR_EXCESSIVE_LOAD
  *     Suspicious remote endpoint activity exceeded threshold.
  */
 static int conn_recv_reset_stream(ngtcp2_conn *conn,
@@ -8107,7 +8107,7 @@ static int conn_recv_reset_stream(ngtcp2_conn *conn,
   if (strm == NULL) {
     if (local_stream) {
       if (ngtcp2_ratelim_drain(&conn->glitch_rlim, 1, ts) != 0) {
-        return NGTCP2_ERR_INTERNAL;
+        return NGTCP2_ERR_EXCESSIVE_LOAD;
       }
 
       return 0;
@@ -8121,7 +8121,7 @@ static int conn_recv_reset_stream(ngtcp2_conn *conn,
       assert(rv == NGTCP2_ERR_STREAM_IN_USE);
 
       if (ngtcp2_ratelim_drain(&conn->glitch_rlim, 1, ts) != 0) {
-        return NGTCP2_ERR_INTERNAL;
+        return NGTCP2_ERR_EXCESSIVE_LOAD;
       }
 
       return 0;
@@ -8213,7 +8213,7 @@ static int conn_recv_reset_stream(ngtcp2_conn *conn,
  *     Out of memory.
  * NGTCP2_ERR_CALLBACK_FAILURE
  *     User-defined callback function failed.
- * NGTCP2_ERR_INTERNAL
+ * NGTCP2_ERR_EXCESSIVE_LOAD
  *     Suspicious remote endpoint activity exceeded threshold.
  */
 static int conn_recv_stop_sending(ngtcp2_conn *conn,
@@ -8248,7 +8248,7 @@ static int conn_recv_stop_sending(ngtcp2_conn *conn,
   if (strm == NULL) {
     if (local_stream) {
       if (ngtcp2_ratelim_drain(&conn->glitch_rlim, 1, ts) != 0) {
-        return NGTCP2_ERR_INTERNAL;
+        return NGTCP2_ERR_EXCESSIVE_LOAD;
       }
 
       return 0;
@@ -8261,7 +8261,7 @@ static int conn_recv_stop_sending(ngtcp2_conn *conn,
       assert(rv == NGTCP2_ERR_STREAM_IN_USE);
 
       if (ngtcp2_ratelim_drain(&conn->glitch_rlim, 1, ts) != 0) {
-        return NGTCP2_ERR_INTERNAL;
+        return NGTCP2_ERR_EXCESSIVE_LOAD;
       }
 
       return 0;
@@ -9660,7 +9660,7 @@ conn_recv_delayed_handshake_pkt(ngtcp2_conn *conn, const ngtcp2_pkt_info *pi,
  *     Flow control limit is violated.
  * NGTCP2_ERR_FINAL_SIZE
  *     Frame has strictly larger end offset than it is permitted.
- * NGTCP2_ERR_INTERNAL
+ * NGTCP2_ERR_EXCESSIVE_LOAD
  *     Suspicious remote endpoint activity exceeded threshold.
  * NGTCP2_ERR_AEAD_LIMIT_REACHED
  *     The number of packets that fail authentication reached the

@@ -6101,7 +6101,7 @@ void test_ngtcp2_conn_handshake(void) {
 
   rv = ngtcp2_conn_read_pkt(conn, &null_path.path, NULL, buf, pktlen, ++t);
 
-  assert_int(NGTCP2_ERR_INTERNAL, ==, rv);
+  assert_int(NGTCP2_ERR_EXCESSIVE_LOAD, ==, rv);
 
   ngtcp2_conn_del(conn);
 
@@ -6152,7 +6152,7 @@ void test_ngtcp2_conn_handshake(void) {
 
   rv = ngtcp2_conn_read_pkt(conn, &null_path.path, NULL, buf, pktlen, ++t);
 
-  assert_int(NGTCP2_ERR_INTERNAL, ==, rv);
+  assert_int(NGTCP2_ERR_EXCESSIVE_LOAD, ==, rv);
 
   ngtcp2_conn_del(conn);
 
@@ -6202,7 +6202,7 @@ void test_ngtcp2_conn_handshake(void) {
 
   rv = ngtcp2_conn_read_pkt(conn, &null_path.path, NULL, buf, pktlen, ++t);
 
-  assert_int(NGTCP2_ERR_INTERNAL, ==, rv);
+  assert_int(NGTCP2_ERR_EXCESSIVE_LOAD, ==, rv);
 
   ngtcp2_conn_del(conn);
 
@@ -9203,7 +9203,7 @@ void test_ngtcp2_conn_recv_stream_data(void) {
 
   rv = ngtcp2_conn_read_pkt(conn, &null_path.path, NULL, buf, pktlen, ++t);
 
-  assert_int(NGTCP2_ERR_INTERNAL, ==, rv);
+  assert_int(NGTCP2_ERR_EXCESSIVE_LOAD, ==, rv);
 
   ngtcp2_conn_del(conn);
 
@@ -9263,7 +9263,7 @@ void test_ngtcp2_conn_recv_stream_data(void) {
 
   rv = ngtcp2_conn_read_pkt(conn, &null_path.path, NULL, buf, pktlen, ++t);
 
-  assert_int(NGTCP2_ERR_INTERNAL, ==, rv);
+  assert_int(NGTCP2_ERR_EXCESSIVE_LOAD, ==, rv);
 
   ngtcp2_conn_del(conn);
 
