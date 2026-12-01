@@ -8430,6 +8430,33 @@ static int conn_recv_new_connection_id(ngtcp2_conn *conn,
   }
 
   if (ngtcp2_gaptr_is_pushed(&conn->dcid.seqgap, fr->seq, 1)) {
+    /* A NEW_CONNECTION_ID frame may be retransmitted (e.g., due to packet
+       loss).  If Retire Prior To has not advanced, there is nothing new to
+       process.  Otherwise, even though we have already seen |fr->seq|, we
+       MUST honor the increased Retire Prior To value as required by RFC 9000
+       Section 5.1.2: "An endpoint that receives a NEW_CONNECTION_ID frame
+       with a Retire Prior To field that is greater than one it previously
+       received MUST send RETIRE_CONNECTION_ID frames for the Connection IDs
+       that are now obsolete."  The Connection ID identified by |fr->seq| is
+       already stored, so we only advance the retirement threshold here and
+       let conn_post_process_recv_new_connection_id retire the active
+       DCID. */
+    if (fr->retire_prior_to <= conn->dcid.retire_prior_to) {
+      return 0;
+    }
+
+    if (fr->retire_prior_to > fr->seq) {
+      return NGTCP2_ERR_FRAME_ENCODING;
+    }
+
+    conn->dcid.retire_prior_to = fr->retire_prior_to;
+
+    rv = ngtcp2_dcidtr_retire_unused_or_bound_dcid_prior_to(
+      &conn->dcid.dtr, fr->retire_prior_to, dcidtr_on_retire, conn);
+    if (rv != 0) {
+      return rv;
+    }
+
     return 0;
   }
 
@@ -8441,8 +8468,6 @@ static int conn_recv_new_connection_id(ngtcp2_conn *conn,
   if (ngtcp2_ksl_len(&conn->dcid.seqgap.gap) > 32) {
     ngtcp2_gaptr_drop_first_gap(&conn->dcid.seqgap);
   }
-
-  /* We now assume that fr->seq is unique. */
 
   if (fr->retire_prior_to > fr->seq) {
     return NGTCP2_ERR_FRAME_ENCODING;
