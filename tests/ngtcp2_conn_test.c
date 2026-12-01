@@ -82,6 +82,7 @@ static const MunitTest tests[] = {
   munit_void_test(test_ngtcp2_conn_writev_datagram),
   munit_void_test(test_ngtcp2_conn_recv_datagram),
   munit_void_test(test_ngtcp2_conn_recv_new_connection_id),
+  munit_void_test(test_ngtcp2_conn_recv_new_connection_id_retire_prior_to_retransmit),
   munit_void_test(test_ngtcp2_conn_recv_retire_connection_id),
   munit_void_test(test_ngtcp2_conn_server_path_validation),
   munit_void_test(test_ngtcp2_conn_server_peer_ip_change_pmtu),
@@ -12712,6 +12713,90 @@ void test_ngtcp2_conn_recv_new_connection_id(void) {
   rv = ngtcp2_conn_read_pkt(conn, &null_path.path, NULL, buf, pktlen, ++t);
 
   assert_int(NGTCP2_ERR_CONNECTION_ID_LIMIT, ==, rv);
+
+  ngtcp2_conn_del(conn);
+}
+
+void test_ngtcp2_conn_recv_new_connection_id_retire_prior_to_retransmit(void) {
+  ngtcp2_conn *conn;
+  uint8_t buf[2048];
+  size_t pktlen;
+  ngtcp2_ssize spktlen;
+  ngtcp2_tstamp t = 0;
+  ngtcp2_frame fr;
+  static const ngtcp2_cid cid = {
+    .datalen = 4,
+    .data = {0xF0, 0xF1, 0xF2, 0xF3},
+  };
+  static const ngtcp2_stateless_reset_token token = {
+    .data = {0xFF},
+  };
+  int rv;
+  ngtcp2_frame_chain *frc;
+  ngtcp2_tpe tpe;
+  conn_options opts;
+  ngtcp2_path_storage ps;
+  my_user_data ud;
+
+  setup_default_client(&conn);
+  ngtcp2_tpe_init_conn(&tpe, conn);
+
+  /* This will send NEW_CONNECTION_ID frames */
+  spktlen = ngtcp2_conn_write_pkt(conn, NULL, NULL, buf, sizeof(buf), ++t);
+
+  assert_ptrdiff(0, <, spktlen);
+
+  /* Advertise CID sequence 1 with Retire Prior To 0. */
+  fr.new_connection_id = (ngtcp2_new_connection_id){
+    .type = NGTCP2_FRAME_NEW_CONNECTION_ID,
+    .seq = 1,
+    .cid = cid,
+    .token = token,
+  };
+
+  pktlen = ngtcp2_tpe_write_1rtt(&tpe, buf, sizeof(buf), &fr, 1);
+
+  rv = ngtcp2_conn_read_pkt(conn, &null_path.path, NULL, buf, pktlen, ++t);
+
+  assert_int(0, ==, rv);
+  assert_size(1, ==, ngtcp2_dcidtr_unused_len(&conn->dcid.dtr));
+  assert_uint64(0, ==, conn->dcid.retire_prior_to);
+  assert_uint64(0, ==, conn->dcid.current.seq);
+
+  /* Retransmit the same sequence 1 (same CID and reset token) but with
+     Retire Prior To increased to 1.  RFC 9000 Section 5.1.2 requires the
+     endpoint to retire the now-obsolete sequence 0 even though sequence 1
+     was already seen. */
+  fr.new_connection_id = (ngtcp2_new_connection_id){
+    .type = NGTCP2_FRAME_NEW_CONNECTION_ID,
+    .seq = 1,
+    .retire_prior_to = 1,
+    .cid = cid,
+    .token = token,
+  };
+
+  pktlen = ngtcp2_tpe_write_1rtt(&tpe, buf, sizeof(buf), &fr, 1);
+
+  rv = ngtcp2_conn_read_pkt(conn, &null_path.path, NULL, buf, pktlen, ++t);
+
+  assert_int(0, ==, rv);
+  /* The increased Retire Prior To must be recorded. */
+  assert_uint64(1, ==, conn->dcid.retire_prior_to);
+  /* Sequence 0 (the active DCID) must have been retired and sequence 1
+     promoted to the active DCID. */
+  assert_uint64(1, ==, conn->dcid.current.seq);
+  assert_size(0, ==, ngtcp2_dcidtr_unused_len(&conn->dcid.dtr));
+  assert_size(1, ==, ngtcp2_dcidtr_retired_len(&conn->dcid.dtr));
+  assert_size(1, ==, conn->dcid.dtr.retire_unacked.len);
+  assert_uint64(0, ==, conn->dcid.dtr.retire_unacked.seqs[0]);
+
+  /* A RETIRE_CONNECTION_ID frame for sequence 0 must be queued. */
+  assert_not_null(conn->pktns.tx.frq);
+
+  frc = conn->pktns.tx.frq;
+
+  assert_uint64(NGTCP2_FRAME_RETIRE_CONNECTION_ID, ==, frc->fr.hd.type);
+  assert_uint64(0, ==, frc->fr.retire_connection_id.seq);
 
   ngtcp2_conn_del(conn);
 }
