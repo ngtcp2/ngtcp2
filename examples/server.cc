@@ -1450,12 +1450,6 @@ std::expected<int, Error> create_sock(Address &local_addr, const char *addr,
       continue;
     }
 
-    if (setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &val,
-                   static_cast<socklen_t>(sizeof(val))) == -1) {
-      close(fd);
-      continue;
-    }
-
     fd_set_recv_ecn(fd, rp->ai_family);
     fd_set_ip_mtu_discover(fd, rp->ai_family);
     fd_set_ip_dontfrag(fd, family);
@@ -1540,12 +1534,6 @@ std::expected<void, Error> add_endpoint(std::vector<Endpoint> &endpoints,
   } else if (setsockopt(fd, IPPROTO_IP, IP_PKTINFO, &val,
                         static_cast<socklen_t>(sizeof(val))) == -1) {
     std::println(stderr, "setsockopt: {}", strerror(errno));
-    close(fd);
-    return std::unexpected{Error::SYSCALL};
-  }
-
-  if (setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &val,
-                 static_cast<socklen_t>(sizeof(val))) == -1) {
     close(fd);
     return std::unexpected{Error::SYSCALL};
   }
