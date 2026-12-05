@@ -6977,8 +6977,13 @@ conn_recv_handshake_pkt(ngtcp2_conn *conn, const ngtcp2_path *path,
         }
       }
 
-      /* Discard 0-RTT packet if we don't have a key to decrypt it. */
-      return (ngtcp2_ssize)pktlen;
+      /* Buffer 0-RTT packet if we do not have Handshake key yet.
+         This happens if a client Initial spans multiple packets, and
+         we get 0-RTT data before getting all of them. */
+      if (conn->hs_pktns->crypto.rx.ckm) {
+        /* Discard 0-RTT packet if we don't have a key to decrypt it. */
+        return (ngtcp2_ssize)pktlen;
+      }
     }
 
     /* Buffer re-ordered 0-RTT packet. */
@@ -10647,7 +10652,7 @@ static ngtcp2_ssize conn_read_handshake(ngtcp2_conn *conn,
     }
 
     /* Process re-ordered 0-RTT packets which arrived before Initial
-       packet. */
+       packet or 0-RTT key is derived. */
     if (conn->early.ckm) {
       assert(conn->in_pktns);
 
@@ -10662,6 +10667,17 @@ static ngtcp2_ssize conn_read_handshake(ngtcp2_conn *conn,
     nread = conn_recv_handshake_cpkt(conn, path, pi, pkt, pktlen, ts);
     if (nread < 0) {
       return nread;
+    }
+
+    /* Process re-ordered 0-RTT packets which arrived before Initial
+       packet or 0-RTT key is derived. */
+    if (conn->in_pktns && conn->early.ckm) {
+      assert(conn->in_pktns);
+
+      rv = conn_process_buffered_protected_pkt(conn, conn->in_pktns, ts);
+      if (rv != 0) {
+        return rv;
+      }
     }
 
     if (conn->hs_pktns->crypto.rx.ckm) {
