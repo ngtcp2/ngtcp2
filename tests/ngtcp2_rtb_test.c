@@ -1033,6 +1033,7 @@ static void check_bbr_startup_high_loss(ngtcp2_tstamp sent_ts,
   conn.rst.rs.delivered = ack.bytes_delivered;
   conn.rst.rs.lost = 1200;
   conn.rst.rs.tx_in_flight = 24000;
+  conn.rst.rs.prior_ts = sent_ts;
   cstat->delivery_rate_sec = 120000;
   cstat->bytes_in_flight = 9600;
   cstat->send_quantum = 2400;

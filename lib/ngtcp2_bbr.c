@@ -42,10 +42,13 @@
 
 #define NGTCP2_BBR_STARTUP_PACING_GAIN_H 277
 #define NGTCP2_BBR_DRAIN_PACING_GAIN_H 50
+#define NGTCP2_BBR_PROBE_BW_DOWN_PACING_GAIN_H 90
+#define NGTCP2_BBR_PROBE_BW_UP_PACING_GAIN_H 125
 
 #define NGTCP2_BBR_DEFAULT_CWND_GAIN_H 200
 
 #define NGTCP2_BBR_PROBE_RTT_CWND_GAIN_H 50
+#define NGTCP2_BBR_PROBE_BW_UP_CWND_GAIN_H 225
 
 #define NGTCP2_BBR_BETA_NUMER 7
 #define NGTCP2_BBR_BETA_DENOM 10
@@ -131,10 +134,10 @@ static void bbr_loss_lower_bounds(ngtcp2_cc_bbr *bbr);
 
 static void bbr_bound_bw_for_model(ngtcp2_cc_bbr *bbr);
 
-static void bbr_update_max_bw(ngtcp2_cc_bbr *bbr, const ngtcp2_conn_stat *cstat,
-                              const ngtcp2_cc_ack *ack);
+static void bbr_update_max_bw(ngtcp2_cc_bbr *bbr,
+                              const ngtcp2_conn_stat *cstat);
 
-static void bbr_update_round(ngtcp2_cc_bbr *bbr, const ngtcp2_cc_ack *ack);
+static void bbr_update_round(ngtcp2_cc_bbr *bbr);
 
 static void bbr_start_round(ngtcp2_cc_bbr *bbr);
 
@@ -601,7 +604,7 @@ static void bbr_advance_latest_delivery_signals(ngtcp2_cc_bbr *bbr,
 static void bbr_update_congestion_signals(ngtcp2_cc_bbr *bbr,
                                           const ngtcp2_conn_stat *cstat,
                                           const ngtcp2_cc_ack *ack) {
-  bbr_update_max_bw(bbr, cstat, ack);
+  bbr_update_max_bw(bbr, cstat);
 
   if (ack->bytes_lost) {
     bbr->bytes_lost_in_round += ack->bytes_lost;
@@ -653,9 +656,9 @@ static void bbr_bound_bw_for_model(ngtcp2_cc_bbr *bbr) {
   bbr->bw = ngtcp2_min(bbr->max_bw, bbr->bw_shortterm);
 }
 
-static void bbr_update_max_bw(ngtcp2_cc_bbr *bbr, const ngtcp2_conn_stat *cstat,
-                              const ngtcp2_cc_ack *ack) {
-  bbr_update_round(bbr, ack);
+static void bbr_update_max_bw(ngtcp2_cc_bbr *bbr,
+                              const ngtcp2_conn_stat *cstat) {
+  bbr_update_round(bbr);
 
   if (cstat->delivery_rate_sec && (cstat->delivery_rate_sec >= bbr->max_bw ||
                                    !bbr->rst->rs.is_app_limited)) {
@@ -666,8 +669,9 @@ static void bbr_update_max_bw(ngtcp2_cc_bbr *bbr, const ngtcp2_conn_stat *cstat,
   }
 }
 
-static void bbr_update_round(ngtcp2_cc_bbr *bbr, const ngtcp2_cc_ack *ack) {
-  if (ack->pkt_delivered >= bbr->next_round_delivered) {
+static void bbr_update_round(ngtcp2_cc_bbr *bbr) {
+  if (bbr->rst->rs.prior_ts != UINT64_MAX &&
+      bbr->rst->rs.prior_delivered >= bbr->next_round_delivered) {
     bbr_start_round(bbr);
 
     ++bbr->round_count;
@@ -809,7 +813,7 @@ static void bbr_start_probe_bw_down(ngtcp2_cc_bbr *bbr, ngtcp2_tstamp ts) {
   bbr_start_round(bbr);
 
   bbr->state = NGTCP2_BBR_STATE_PROBE_BW_DOWN;
-  bbr->pacing_gain_h = 90;
+  bbr->pacing_gain_h = NGTCP2_BBR_PROBE_BW_DOWN_PACING_GAIN_H;
   bbr->cwnd_gain_h = NGTCP2_BBR_DEFAULT_CWND_GAIN_H;
 }
 
@@ -849,8 +853,8 @@ static void bbr_start_probe_bw_up(ngtcp2_cc_bbr *bbr,
 
   bbr->full_bw = cstat->delivery_rate_sec;
   bbr->state = NGTCP2_BBR_STATE_PROBE_BW_UP;
-  bbr->pacing_gain_h = 125;
-  bbr->cwnd_gain_h = 225;
+  bbr->pacing_gain_h = NGTCP2_BBR_PROBE_BW_UP_PACING_GAIN_H;
+  bbr->cwnd_gain_h = NGTCP2_BBR_PROBE_BW_UP_CWND_GAIN_H;
 
   bbr_raise_inflight_longterm_slope(bbr, cstat);
 }
