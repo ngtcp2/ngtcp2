@@ -134,10 +134,10 @@ static void bbr_loss_lower_bounds(ngtcp2_cc_bbr *bbr);
 
 static void bbr_bound_bw_for_model(ngtcp2_cc_bbr *bbr);
 
-static void bbr_update_max_bw(ngtcp2_cc_bbr *bbr, const ngtcp2_conn_stat *cstat,
-                              const ngtcp2_cc_ack *ack);
+static void bbr_update_max_bw(ngtcp2_cc_bbr *bbr,
+                              const ngtcp2_conn_stat *cstat);
 
-static void bbr_update_round(ngtcp2_cc_bbr *bbr, const ngtcp2_cc_ack *ack);
+static void bbr_update_round(ngtcp2_cc_bbr *bbr);
 
 static void bbr_start_round(ngtcp2_cc_bbr *bbr);
 
@@ -604,7 +604,7 @@ static void bbr_advance_latest_delivery_signals(ngtcp2_cc_bbr *bbr,
 static void bbr_update_congestion_signals(ngtcp2_cc_bbr *bbr,
                                           const ngtcp2_conn_stat *cstat,
                                           const ngtcp2_cc_ack *ack) {
-  bbr_update_max_bw(bbr, cstat, ack);
+  bbr_update_max_bw(bbr, cstat);
 
   if (ack->bytes_lost) {
     bbr->bytes_lost_in_round += ack->bytes_lost;
@@ -656,9 +656,9 @@ static void bbr_bound_bw_for_model(ngtcp2_cc_bbr *bbr) {
   bbr->bw = ngtcp2_min(bbr->max_bw, bbr->bw_shortterm);
 }
 
-static void bbr_update_max_bw(ngtcp2_cc_bbr *bbr, const ngtcp2_conn_stat *cstat,
-                              const ngtcp2_cc_ack *ack) {
-  bbr_update_round(bbr, ack);
+static void bbr_update_max_bw(ngtcp2_cc_bbr *bbr,
+                              const ngtcp2_conn_stat *cstat) {
+  bbr_update_round(bbr);
 
   if (cstat->delivery_rate_sec && (cstat->delivery_rate_sec >= bbr->max_bw ||
                                    !bbr->rst->rs.is_app_limited)) {
@@ -669,8 +669,9 @@ static void bbr_update_max_bw(ngtcp2_cc_bbr *bbr, const ngtcp2_conn_stat *cstat,
   }
 }
 
-static void bbr_update_round(ngtcp2_cc_bbr *bbr, const ngtcp2_cc_ack *ack) {
-  if (ack->pkt_delivered >= bbr->next_round_delivered) {
+static void bbr_update_round(ngtcp2_cc_bbr *bbr) {
+  if (bbr->rst->rs.prior_ts != UINT64_MAX &&
+      bbr->rst->rs.prior_delivered >= bbr->next_round_delivered) {
     bbr_start_round(bbr);
 
     ++bbr->round_count;
