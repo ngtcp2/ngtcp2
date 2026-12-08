@@ -325,7 +325,7 @@ static void bbr_on_init(ngtcp2_cc_bbr *bbr, ngtcp2_conn_stat *cstat,
 
   /* Missing in documentation */
   bbr->loss_round_start = 0;
-  bbr->loss_round_delivered = UINT64_MAX;
+  bbr->loss_round_delivered = 0;
 
   bbr->rounds_since_probe_up = 0;
 
