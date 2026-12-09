@@ -40,6 +40,7 @@ static const MunitTest tests[] = {
   munit_void_test(test_ngtcp2_rtb_lost_pkt_ts),
   munit_void_test(test_ngtcp2_rtb_remove_expired_lost_pkt),
   munit_void_test(test_ngtcp2_rtb_remove_excessive_lost_pkt),
+  munit_void_test(test_ngtcp2_rtb_reno_ack_with_loss),
   munit_void_test(test_ngtcp2_rtb_bbr_spurious_loss),
   munit_void_test(test_ngtcp2_rtb_bbr_ecn),
   munit_void_test(test_ngtcp2_rtb_bbr_rtt),
@@ -587,9 +588,8 @@ typedef enum bbr_loss_resolution {
   BBR_LOSS_DISCARDED,
 } bbr_loss_resolution;
 
-static void add_bbr_test_pkt(ngtcp2_conn *conn, ngtcp2_pktns *pktns,
-                             int64_t pkt_num, ngtcp2_tstamp ts,
-                             uint16_t flags) {
+static void add_cc_test_pkt(ngtcp2_conn *conn, ngtcp2_pktns *pktns,
+                            int64_t pkt_num, ngtcp2_tstamp ts, uint16_t flags) {
   ngtcp2_pkt_hd hd;
   ngtcp2_rtb_entry *ent;
   uint8_t type = pktns->id == NGTCP2_PKTNS_ID_HANDSHAKE ? NGTCP2_PKT_HANDSHAKE
@@ -606,8 +606,7 @@ static void add_bbr_test_pkt(ngtcp2_conn *conn, ngtcp2_pktns *pktns,
   }
 }
 
-static void init_bbr_test_conn(ngtcp2_conn *conn, ngtcp2_cc_bbr *bbr,
-                               ngtcp2_pcg32 *pcg) {
+static void init_cc_test_conn(ngtcp2_conn *conn, ngtcp2_cc *cc) {
   const ngtcp2_mem *mem = ngtcp2_mem_default();
   ngtcp2_conn_stat *cstat = &conn->cstat;
 
@@ -620,17 +619,56 @@ static void init_bbr_test_conn(ngtcp2_conn *conn, ngtcp2_cc_bbr *bbr,
   conn->handshake_confirmed_ts = UINT64_MAX;
   ngtcp2_rst_init(&conn->rst);
   ngtcp2_log_init(&conn->log, NULL, NULL, NULL, NULL, 0, NULL);
-  ngtcp2_pcg32_init(pcg, 0);
-  ngtcp2_cc_bbr_init(bbr, &conn->log, cstat, &conn->rst, 0, pcg);
   conn->pktns.id = NGTCP2_PKTNS_ID_APPLICATION;
-  ngtcp2_rtb_init(&conn->pktns.rtb, &conn->rst, &bbr->cc, 0, &conn->log, NULL,
+  ngtcp2_rtb_init(&conn->pktns.rtb, &conn->rst, cc, 0, &conn->log, NULL,
                   &conn->rtb_entry_objalloc, &conn->frc_objalloc, mem);
 }
 
-static void free_bbr_test_conn(ngtcp2_conn *conn) {
+static void init_bbr_test_conn(ngtcp2_conn *conn, ngtcp2_cc_bbr *bbr,
+                               ngtcp2_pcg32 *pcg) {
+  init_cc_test_conn(conn, &bbr->cc);
+  ngtcp2_pcg32_init(pcg, 0);
+  ngtcp2_cc_bbr_init(bbr, &conn->log, &conn->cstat, &conn->rst, 0, pcg);
+}
+
+static void free_cc_test_conn(ngtcp2_conn *conn) {
   ngtcp2_rtb_free(&conn->pktns.rtb);
   ngtcp2_objalloc_free(&conn->rtb_entry_objalloc);
   ngtcp2_objalloc_free(&conn->frc_objalloc);
+}
+
+void test_ngtcp2_rtb_reno_ack_with_loss(void) {
+  ngtcp2_conn conn = {0};
+  ngtcp2_pktns *app = &conn.pktns;
+  ngtcp2_conn_stat *cstat = &conn.cstat;
+  ngtcp2_cc_reno reno;
+  ngtcp2_ack ack = {
+    .type = NGTCP2_FRAME_ACK,
+    .largest_ack = 3,
+    .first_ack_range = 2,
+  };
+  ngtcp2_tstamp ts = 20 * NGTCP2_MILLISECONDS;
+  uint64_t initial_cwnd;
+  int64_t i;
+
+  init_cc_test_conn(&conn, &reno.cc);
+  ngtcp2_cc_reno_init(&reno, &conn.log, cstat);
+  cstat->ssthresh = UINT64_MAX;
+  initial_cwnd = cstat->cwnd;
+
+  for (i = 0; i <= 3; ++i) {
+    add_cc_test_pkt(&conn, app, i, NGTCP2_MILLISECONDS,
+                    NGTCP2_RTB_ENTRY_FLAG_ACK_ELICITING);
+  }
+
+  /* ACKing packets 1-3 declares packet 0 lost.  Reno halves the window
+     before any of the newly acknowledged packets can grow it. */
+  assert_int64(3, ==,
+               ngtcp2_rtb_recv_ack(&app->rtb, &ack, cstat, &conn, app, ts, ts));
+  assert_size(1, ==, app->rtb.num_lost_pkts);
+  assert_uint64(initial_cwnd / 2, ==, cstat->cwnd);
+
+  free_cc_test_conn(&conn);
 }
 
 static void check_bbr_spurious_loss(bbr_loss_resolution resolution,
@@ -663,8 +701,8 @@ static void check_bbr_spurious_loss(bbr_loss_resolution resolution,
     bbr.check_probe_loss = 1;
   }
 
-  add_bbr_test_pkt(&conn, &hs, 0, 0, 0);
-  add_bbr_test_pkt(&conn, app, 0, 0, 0);
+  add_cc_test_pkt(&conn, &hs, 0, 0, 0);
+  add_cc_test_pkt(&conn, app, 0, 0, 0);
 
   hs.rtb.largest_acked_tx_pkt_num = app->rtb.largest_acked_tx_pkt_num = 3;
 
@@ -710,7 +748,7 @@ static void check_bbr_spurious_loss(bbr_loss_resolution resolution,
 
   if (resolution == BBR_LOSS_ACKED_WITH_NEW_LOSS) {
     /* The ACK for packet 0 also declares packet 1 lost. */
-    add_bbr_test_pkt(&conn, app, 1, ack_ts, 0);
+    add_cc_test_pkt(&conn, app, 1, ack_ts, 0);
     ack_ts += 20 * NGTCP2_MILLISECONDS;
   }
 
@@ -724,7 +762,7 @@ static void check_bbr_spurious_loss(bbr_loss_resolution resolution,
     assert_size(1, ==, conn.rst.loss_recovery_pending);
 
     /* An ACK for a later transmission ends ordinary recovery. */
-    add_bbr_test_pkt(&conn, app, 4, ack_ts, 0);
+    add_cc_test_pkt(&conn, app, 4, ack_ts, 0);
     ack.largest_ack = 4;
     ++ack_ts;
 
@@ -764,7 +802,7 @@ static void check_bbr_spurious_loss(bbr_loss_resolution resolution,
     ngtcp2_rtb_free(&hs.rtb);
   }
 
-  free_bbr_test_conn(&conn);
+  free_cc_test_conn(&conn);
 }
 
 void test_ngtcp2_rtb_bbr_spurious_loss(void) {
@@ -794,9 +832,9 @@ static void check_bbr_ecn_only(ngtcp2_bbr_state state) {
   bbr.full_bw_reached = state == NGTCP2_BBR_STATE_PROBE_BW_UP;
   cap = cstat->cwnd * 7 / 10;
 
-  add_bbr_test_pkt(&conn, app, 0, 0, NGTCP2_RTB_ENTRY_FLAG_ECN);
-  add_bbr_test_pkt(&conn, app, 1, NGTCP2_MILLISECONDS,
-                   NGTCP2_RTB_ENTRY_FLAG_ECN);
+  add_cc_test_pkt(&conn, app, 0, 0, NGTCP2_RTB_ENTRY_FLAG_ECN);
+  add_cc_test_pkt(&conn, app, 1, NGTCP2_MILLISECONDS,
+                  NGTCP2_RTB_ENTRY_FLAG_ECN);
 
   assert_int64(
     1, ==,
@@ -818,7 +856,7 @@ static void check_bbr_ecn_only(ngtcp2_bbr_state state) {
   assert_uint64(cap, ==, cstat->cwnd);
 
   /* Feedback for a packet sent after the first backoff. */
-  add_bbr_test_pkt(&conn, app, 2, ack_ts, NGTCP2_RTB_ENTRY_FLAG_ECN);
+  add_cc_test_pkt(&conn, app, 2, ack_ts, NGTCP2_RTB_ENTRY_FLAG_ECN);
   ++ack.largest_ack;
   ++ack.ecn.ce;
   ack_ts += 10 * NGTCP2_MILLISECONDS;
@@ -849,7 +887,7 @@ static void check_bbr_ecn_only(ngtcp2_bbr_state state) {
     ngtcp2_rtb_recv_ack(&app->rtb, &ack, cstat, &conn, app, ack_ts, ack_ts));
   assert_uint64(4 * cstat->max_tx_udp_payload_size, ==, cstat->cwnd);
 
-  free_bbr_test_conn(&conn);
+  free_cc_test_conn(&conn);
 }
 
 static void check_bbr_ecn_with_loss(void) {
@@ -868,9 +906,9 @@ static void check_bbr_ecn_with_loss(void) {
 
   init_bbr_test_conn(&conn, &bbr, &pcg);
   cap = cstat->cwnd * 7 / 10;
-  add_bbr_test_pkt(&conn, app, 0, 0, 0);
-  add_bbr_test_pkt(&conn, app, 3, NGTCP2_MILLISECONDS,
-                   NGTCP2_RTB_ENTRY_FLAG_ECN);
+  add_cc_test_pkt(&conn, app, 0, 0, 0);
+  add_cc_test_pkt(&conn, app, 3, NGTCP2_MILLISECONDS,
+                  NGTCP2_RTB_ENTRY_FLAG_ECN);
 
   assert_int64(
     1, ==,
@@ -891,7 +929,7 @@ static void check_bbr_ecn_with_loss(void) {
   assert_uint64(cap, ==, cstat->cwnd);
   assert_uint64(cap, ==, bbr.inflight_shortterm);
 
-  free_bbr_test_conn(&conn);
+  free_cc_test_conn(&conn);
 }
 
 void test_ngtcp2_rtb_bbr_ecn(void) {
@@ -915,12 +953,12 @@ void test_ngtcp2_rtb_bbr_rtt(void) {
 
   init_bbr_test_conn(&conn, &bbr, &pcg);
   cstat->min_rtt = UINT64_MAX;
-  add_bbr_test_pkt(&conn, app, 10, 9 * NGTCP2_MILLISECONDS,
-                   NGTCP2_RTB_ENTRY_FLAG_ACK_ELICITING);
-  add_bbr_test_pkt(&conn, app, 11, 9500 * NGTCP2_MICROSECONDS,
-                   NGTCP2_RTB_ENTRY_FLAG_ACK_ELICITING);
-  add_bbr_test_pkt(&conn, app, 13, 9750 * NGTCP2_MICROSECONDS, 0);
-  add_bbr_test_pkt(&conn, app, 14, 10 * NGTCP2_MILLISECONDS, 0);
+  add_cc_test_pkt(&conn, app, 10, 9 * NGTCP2_MILLISECONDS,
+                  NGTCP2_RTB_ENTRY_FLAG_ACK_ELICITING);
+  add_cc_test_pkt(&conn, app, 11, 9500 * NGTCP2_MICROSECONDS,
+                  NGTCP2_RTB_ENTRY_FLAG_ACK_ELICITING);
+  add_cc_test_pkt(&conn, app, 13, 9750 * NGTCP2_MICROSECONDS, 0);
+  add_cc_test_pkt(&conn, app, 14, 10 * NGTCP2_MILLISECONDS, 0);
 
   assert_int64(1, ==,
                ngtcp2_rtb_recv_ack(&app->rtb, &ack, cstat, &conn, app, ts, ts));
@@ -940,9 +978,9 @@ void test_ngtcp2_rtb_bbr_rtt(void) {
   assert_uint64(UINT64_MAX, ==, cstat->min_rtt);
 
   /* QUIC samples packet 16 while BBR samples packet 15. */
-  add_bbr_test_pkt(&conn, app, 15, 30 * NGTCP2_MILLISECONDS,
-                   NGTCP2_RTB_ENTRY_FLAG_ACK_ELICITING);
-  add_bbr_test_pkt(&conn, app, 16, 31 * NGTCP2_MILLISECONDS, 0);
+  add_cc_test_pkt(&conn, app, 15, 30 * NGTCP2_MILLISECONDS,
+                  NGTCP2_RTB_ENTRY_FLAG_ACK_ELICITING);
+  add_cc_test_pkt(&conn, app, 16, 31 * NGTCP2_MILLISECONDS, 0);
   ack.largest_ack = 16;
   ack.rangecnt = 0;
   ts = 38 * NGTCP2_MILLISECONDS;
@@ -952,7 +990,7 @@ void test_ngtcp2_rtb_bbr_rtt(void) {
   assert_uint64(8 * NGTCP2_MILLISECONDS, ==, bbr.min_rtt);
   assert_uint64(7 * NGTCP2_MILLISECONDS, ==, cstat->latest_rtt);
 
-  free_bbr_test_conn(&conn);
+  free_cc_test_conn(&conn);
 }
 
 void test_ngtcp2_rtb_bbr_recovery_exit(void) {
@@ -968,11 +1006,11 @@ void test_ngtcp2_rtb_bbr_recovery_exit(void) {
   ngtcp2_tstamp ts = 20 * NGTCP2_MILLISECONDS;
 
   init_bbr_test_conn(&conn, &bbr, &pcg);
-  add_bbr_test_pkt(&conn, app, 0, 0, NGTCP2_RTB_ENTRY_FLAG_ACK_ELICITING);
-  add_bbr_test_pkt(&conn, app, 1, 10 * NGTCP2_MILLISECONDS,
-                   NGTCP2_RTB_ENTRY_FLAG_ACK_ELICITING);
-  add_bbr_test_pkt(&conn, app, 3, 11 * NGTCP2_MILLISECONDS,
-                   NGTCP2_RTB_ENTRY_FLAG_ACK_ELICITING);
+  add_cc_test_pkt(&conn, app, 0, 0, NGTCP2_RTB_ENTRY_FLAG_ACK_ELICITING);
+  add_cc_test_pkt(&conn, app, 1, 10 * NGTCP2_MILLISECONDS,
+                  NGTCP2_RTB_ENTRY_FLAG_ACK_ELICITING);
+  add_cc_test_pkt(&conn, app, 3, 11 * NGTCP2_MILLISECONDS,
+                  NGTCP2_RTB_ENTRY_FLAG_ACK_ELICITING);
 
   /* Acknowledging packet 3 declares packet 0 lost and starts recovery. */
   assert_int64(1, ==,
@@ -989,7 +1027,7 @@ void test_ngtcp2_rtb_bbr_recovery_exit(void) {
   assert_true(bbr.in_loss_recovery);
 
   /* Packet 4 was sent during recovery.  Packet 5 is untracked. */
-  add_bbr_test_pkt(&conn, app, 4, 22 * NGTCP2_MILLISECONDS, 0);
+  add_cc_test_pkt(&conn, app, 4, 22 * NGTCP2_MILLISECONDS, 0);
   ack.largest_ack = 5;
   ack.first_ack_range = 1;
   ts = 32 * NGTCP2_MILLISECONDS;
@@ -1000,7 +1038,7 @@ void test_ngtcp2_rtb_bbr_recovery_exit(void) {
   assert_false(bbr.in_loss_recovery);
   assert_uint64(UINT64_MAX, ==, bbr.round_count_at_recovery);
 
-  free_bbr_test_conn(&conn);
+  free_cc_test_conn(&conn);
 }
 
 static void check_bbr_startup_high_loss(ngtcp2_tstamp sent_ts,
@@ -1045,7 +1083,7 @@ static void check_bbr_startup_high_loss(ngtcp2_tstamp sent_ts,
   assert_int(expected_state == NGTCP2_BBR_STATE_STARTUP, ==,
              bbr.in_loss_recovery);
 
-  free_bbr_test_conn(&conn);
+  free_cc_test_conn(&conn);
 }
 
 void test_ngtcp2_rtb_bbr_startup_high_loss(void) {
@@ -1110,7 +1148,7 @@ void test_ngtcp2_rtb_bbr_ack_aggregation(void) {
       assert_uint64(ack.bytes_delivered + 1, ==, bbr.extra_acked);
     }
 
-    free_bbr_test_conn(&conn);
+    free_cc_test_conn(&conn);
   }
 }
 

@@ -113,6 +113,12 @@ typedef struct ngtcp2_cc_ack {
    */
   ngtcp2_tstamp latest_acked_pkt_sent_ts;
   /**
+   * :member:`latest_lost_cc_pkt_sent_ts` is the send time of the
+   * latest packet newly declared lost that counts toward congestion
+   * control.
+   */
+  ngtcp2_tstamp latest_lost_cc_pkt_sent_ts;
+  /**
    * :member:`rtt` is the RTT sample.  It is UINT64_MAX if no RTT
    * sample is available.
    */
@@ -128,6 +134,7 @@ typedef struct ngtcp2_cc_ack {
    * increase in the ECN-CE count.
    */
   int ecn_ce;
+  int persistent_congestion;
 } ngtcp2_cc_ack;
 
 typedef struct ngtcp2_cc ngtcp2_cc;
@@ -165,11 +172,11 @@ typedef int (*ngtcp2_cc_on_loss_recovery_start)(ngtcp2_cc *cc,
  * @functypedef
  *
  * :type:`ngtcp2_cc_congestion_event` is a callback function which is
- * called when congestion event happens (e.g., when packet is lost or
- * due to ECN).  |ack| contains information after ACK processing.
- * This callback may be called from non-ACK processing context.  In
- * that case, the information only taken from |ack| processing has
- * default values, like 0 or UINT64_MAX;
+ * called when congestion event happens (e.g., when packet is declared
+ * lost).  |ack| contains information after ACK processing.  This
+ * callback may be called from non-ACK processing context.  In that
+ * case, the information only taken from |ack| processing has default
+ * values, like 0 or UINT64_MAX;
  */
 typedef void (*ngtcp2_cc_congestion_event)(ngtcp2_cc *cc,
                                            ngtcp2_conn_stat *cstat,
@@ -177,6 +184,16 @@ typedef void (*ngtcp2_cc_congestion_event)(ngtcp2_cc *cc,
                                            const ngtcp2_cc_ack *ack,
                                            ngtcp2_tstamp ts);
 
+/**
+ * @functypedef
+ *
+ * :type:`ngtcp2_cc_on_ecn_ce` is a callback function which is called
+ * when ECN CE counter is increased.  |ack| contains information after
+ * ACK processing.
+ */
+typedef void (*ngtcp2_cc_on_ecn_ce)(ngtcp2_cc *cc, ngtcp2_conn_stat *cstat,
+                                    ngtcp2_tstamp sent_ts,
+                                    const ngtcp2_cc_ack *ack, ngtcp2_tstamp ts);
 /**
  * @functypedef
  *
@@ -266,6 +283,11 @@ typedef struct ngtcp2_cc {
    * when congestion event happens (e.g., packet is lost).
    */
   ngtcp2_cc_congestion_event congestion_event;
+  /**
+   * :member:`on_ecn_ce` is a callback function which is called when
+   * ECN CE counter is increased.
+   */
+  ngtcp2_cc_on_ecn_ce on_ecn_ce;
   /**
    * :member:`on_spurious_congestion` is a callback function which is
    * called when a spurious congestion is detected.
