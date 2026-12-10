@@ -367,6 +367,23 @@ int ngtcp2_ksl_insert(ngtcp2_ksl *ksl, ngtcp2_ksl_it *it,
   }
 }
 
+int ngtcp2_ksl_insert_front(ngtcp2_ksl *ksl, ngtcp2_ksl_it *it,
+                            const ngtcp2_ksl_key *key, void *data) {
+  if (!ksl->front || ksl->front->n == 0 ||
+      ksl->front->n == NGTCP2_KSL_MAX_NBLK) {
+    return ngtcp2_ksl_insert(ksl, it, key, data);
+  }
+
+  ksl_insert_node(ksl, ksl->front, 0, key, data);
+  ++ksl->n;
+
+  if (it) {
+    ngtcp2_ksl_it_init(it, ksl->front, 0);
+  }
+
+  return 0;
+}
+
 /*
  * ksl_remove_node removes the node included in |blk| at the index of
  * |i|.

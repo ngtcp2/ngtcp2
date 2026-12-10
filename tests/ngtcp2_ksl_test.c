@@ -31,6 +31,7 @@
 
 static const MunitTest tests[] = {
   munit_void_test(test_ngtcp2_ksl_insert),
+  munit_void_test(test_ngtcp2_ksl_insert_front),
   munit_void_test(test_ngtcp2_ksl_clear),
   munit_void_test(test_ngtcp2_ksl_range),
   munit_void_test(test_ngtcp2_ksl_update_key_range),
@@ -232,6 +233,62 @@ void test_ngtcp2_ksl_insert(void) {
   it = ngtcp2_ksl_lower_bound(&ksl, &k);
 
   assert_uint64(60, ==, *(uint64_t *)ngtcp2_ksl_it_key(&it));
+
+  ngtcp2_ksl_free(&ksl);
+}
+
+void test_ngtcp2_ksl_insert_front(void) {
+  const ngtcp2_mem *mem = ngtcp2_mem_default();
+  ngtcp2_ksl ksl;
+  size_t i;
+  uint64_t k;
+  ngtcp2_ksl_it it;
+
+  /* Insert without head */
+  ngtcp2_ksl_init(&ksl, ngtcp2_ksl_uint64_less, ngtcp2_ksl_uint64_less_search,
+                  sizeof(uint64_t), mem);
+
+  k = 1;
+
+  assert_int(0, ==, ngtcp2_ksl_insert_front(&ksl, &it, &k, NULL));
+  assert_size(1, ==, ngtcp2_ksl_len(&ksl));
+  assert_uint64(1, ==, *(uint64_t *)ngtcp2_ksl_it_key(&it));
+  assert_int(0, ==, ngtcp2_ksl_remove(&ksl, NULL, &k));
+  assert_int(0, ==, ngtcp2_ksl_insert_front(&ksl, &it, &k, NULL));
+  assert_size(1, ==, ngtcp2_ksl_len(&ksl));
+  assert_uint64(1, ==, *(uint64_t *)ngtcp2_ksl_it_key(&it));
+
+  ngtcp2_ksl_free(&ksl);
+
+  /* Insert on full */
+  ngtcp2_ksl_init(&ksl, ngtcp2_ksl_uint64_less, ngtcp2_ksl_uint64_less_search,
+                  sizeof(uint64_t), mem);
+
+  for (i = 0; i < NGTCP2_KSL_MAX_NBLK; ++i) {
+    k = i + 2;
+
+    assert_int(0, ==, ngtcp2_ksl_insert(&ksl, NULL, &k, NULL));
+  }
+
+  k = 1;
+
+  assert_int(0, ==, ngtcp2_ksl_insert_front(&ksl, &it, &k, NULL));
+  assert_size(NGTCP2_KSL_MAX_NBLK + 1, ==, ngtcp2_ksl_len(&ksl));
+  assert_uint64(1, ==, *(uint64_t *)ngtcp2_ksl_it_key(&it));
+
+  k = 0;
+
+  assert_int(0, ==, ngtcp2_ksl_insert_front(&ksl, NULL, &k, NULL));
+
+  it = ngtcp2_ksl_begin(&ksl);
+
+  assert_uint64(0, ==, *(uint64_t *)ngtcp2_ksl_it_key(&it));
+
+  k = 2;
+  it = ngtcp2_ksl_lower_bound(&ksl, &k);
+
+  assert_false(ngtcp2_ksl_it_end(&it));
+  assert_uint64(k, ==, *(uint64_t *)ngtcp2_ksl_it_key(&it));
 
   ngtcp2_ksl_free(&ksl);
 }
