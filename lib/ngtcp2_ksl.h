@@ -268,6 +268,15 @@ void ngtcp2_ksl_update_key(ngtcp2_ksl *ksl, const ngtcp2_ksl_key *old_key,
                            const ngtcp2_ksl_key *new_key);
 
 /*
+ * ngtcp2_ksl_update_key_hint replaces the key of nodes which has
+ * ngtcp2_ksl_it_key(|hint|) with |new_key|.  |hint| must not be NULL.
+ * |new_key| must be strictly greater than the previous node and
+ * strictly smaller than the next node.
+ */
+void ngtcp2_ksl_update_key_hint(ngtcp2_ksl *ksl, const ngtcp2_ksl_it *hint,
+                                const ngtcp2_ksl_key *new_key);
+
+/*
  * ngtcp2_ksl_begin returns the iterator which points to the first
  * node.  If there is no node in |ksl|, it returns the iterator which
  * satisfies both ngtcp2_ksl_it_begin(it) != 0 and

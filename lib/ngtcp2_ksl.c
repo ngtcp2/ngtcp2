@@ -740,6 +740,18 @@ void ngtcp2_ksl_update_key(ngtcp2_ksl *ksl, const ngtcp2_ksl_key *old_key,
   }
 }
 
+void ngtcp2_ksl_update_key_hint(ngtcp2_ksl *ksl, const ngtcp2_ksl_it *hint,
+                                const ngtcp2_ksl_key *new_key) {
+  assert(ksl->root);
+
+  if (hint->blk == ksl->root || hint->i + 1 < hint->blk->n) {
+    ksl_set_nth_key(ksl, hint->blk, hint->i, new_key);
+    return;
+  }
+
+  ngtcp2_ksl_update_key(ksl, ngtcp2_ksl_it_key(hint), new_key);
+}
+
 size_t ngtcp2_ksl_len(const ngtcp2_ksl *ksl) { return ksl->n; }
 
 void ngtcp2_ksl_clear(ngtcp2_ksl *ksl) {
