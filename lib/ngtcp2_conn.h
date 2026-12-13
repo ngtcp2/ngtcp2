@@ -845,6 +845,12 @@ void ngtcp2_conn_tx_strmq_pop(ngtcp2_conn *conn);
 int ngtcp2_conn_tx_strmq_push(ngtcp2_conn *conn, ngtcp2_strm *strm);
 
 /*
+ * ngtcp2_conn_tx_strmq_sift_down applies ngtcp2_pq_sift_down to strmq
+ * assuming that strm->cycle is increased.
+ */
+void ngtcp2_conn_tx_strmq_sift_down(ngtcp2_conn *conn, ngtcp2_strm *strm);
+
+/*
  * ngtcp2_conn_tx_strmq_push_if_not pushes |strm| into
  * |conn|->tx.strmq if |strm| is not pushed yet.
  *
