@@ -274,6 +274,7 @@ jobs:
             openssl: openssl3
             boringssl: boringssl
           sockaddr: native-sockaddr
+          mempool: nomempool
         - os: ubuntu-26.04
           compiler: clang
           buildtool: cmake
@@ -572,6 +573,12 @@ jobs:
 
         echo 'CFLAGS='"$CFLAGS" >> $GITHUB_ENV
         echo 'AUTOTOOLS_OPTS='"$AUTOTOOLS_OPTS" >> $GITHUB_ENV
+    - name: Set nomempool macro
+      if: matrix.mempool == 'nomempool'
+      run: |
+        CFLAGS="$CFLAGS -DNOMEMPOOL"
+
+        echo 'CFLAGS='"$CFLAGS" >> $GITHUB_ENV
     - name: Configure autotools
       if: matrix.buildtool == 'autotools'
       run: |

@@ -329,6 +329,7 @@ void test_ngtcp2_strm_streamfrq_pop(void) {
   frc->fr.stream.flags = 0;
   frc->fr.stream.fin = 0;
   frc->fr.stream.stream_id = 0;
+  frc->fr.stream.offset = 0;
   frc->fr.stream.datacnt = 1;
   frc->fr.stream.data[0] = (ngtcp2_vec){
     .len = 11,
@@ -343,6 +344,7 @@ void test_ngtcp2_strm_streamfrq_pop(void) {
   frc->fr.stream.fin = 1;
   frc->fr.stream.stream_id = 0;
   frc->fr.stream.offset = 11;
+  frc->fr.stream.datacnt = 0;
 
   ngtcp2_strm_streamfrq_push(&strm, frc);
 
@@ -352,6 +354,7 @@ void test_ngtcp2_strm_streamfrq_pop(void) {
   assert_int(0, ==, rv);
   assert_false(frc->flags & NGTCP2_FRAME_CHAIN_FLAG_VEC_TAIL_SPLIT);
   assert_true(frc->fr.stream.fin);
+  assert_uint64(0, ==, frc->fr.stream.offset);
   assert_size(1, ==, frc->fr.stream.datacnt);
 
   ngtcp2_frame_chain_objalloc_del(frc, &frc_objalloc, mem);
@@ -707,7 +710,9 @@ void test_ngtcp2_strm_streamfrq_unacked_pop(void) {
 
   ngtcp2_frame_chain_stream_datacnt_objalloc_new(&frc, 1, &frc_objalloc, mem);
   frc->fr.stream.type = NGTCP2_FRAME_STREAM;
+  frc->fr.stream.flags = 0;
   frc->fr.stream.fin = 0;
+  frc->fr.stream.stream_id = 0;
   frc->fr.stream.offset = 307;
   frc->fr.stream.datacnt = 1;
   data = frc->fr.stream.data;
@@ -718,7 +723,9 @@ void test_ngtcp2_strm_streamfrq_unacked_pop(void) {
 
   ngtcp2_frame_chain_stream_datacnt_objalloc_new(&frc, 1, &frc_objalloc, mem);
   frc->fr.stream.type = NGTCP2_FRAME_STREAM;
+  frc->fr.stream.flags = 0;
   frc->fr.stream.fin = 1;
+  frc->fr.stream.stream_id = 0;
   frc->fr.stream.offset = 457;
   frc->fr.stream.datacnt = 1;
   data = frc->fr.stream.data;
@@ -743,7 +750,9 @@ void test_ngtcp2_strm_streamfrq_unacked_pop(void) {
 
   ngtcp2_frame_chain_stream_datacnt_objalloc_new(&frc, 1, &frc_objalloc, mem);
   frc->fr.stream.type = NGTCP2_FRAME_STREAM;
+  frc->fr.stream.flags = 0;
   frc->fr.stream.fin = 0;
+  frc->fr.stream.stream_id = 0;
   frc->fr.stream.offset = 307;
   frc->fr.stream.datacnt = 1;
   data = frc->fr.stream.data;
@@ -754,7 +763,9 @@ void test_ngtcp2_strm_streamfrq_unacked_pop(void) {
 
   ngtcp2_frame_chain_stream_datacnt_objalloc_new(&frc, 1, &frc_objalloc, mem);
   frc->fr.stream.type = NGTCP2_FRAME_STREAM;
+  frc->fr.stream.flags = 0;
   frc->fr.stream.fin = 1;
+  frc->fr.stream.stream_id = 0;
   frc->fr.stream.offset = 457;
   frc->fr.stream.datacnt = 1;
   data = frc->fr.stream.data;
@@ -785,7 +796,9 @@ void test_ngtcp2_strm_streamfrq_unacked_pop(void) {
 
   ngtcp2_frame_chain_stream_datacnt_objalloc_new(&frc, 1, &frc_objalloc, mem);
   frc->fr.stream.type = NGTCP2_FRAME_STREAM;
+  frc->fr.stream.flags = 0;
   frc->fr.stream.fin = 0;
+  frc->fr.stream.stream_id = 0;
   frc->fr.stream.offset = 307;
   frc->fr.stream.datacnt = 1;
   data = frc->fr.stream.data;
@@ -797,7 +810,9 @@ void test_ngtcp2_strm_streamfrq_unacked_pop(void) {
   ngtcp2_frame_chain_stream_datacnt_objalloc_new(
     &frc, NGTCP2_FRAME_CHAIN_STREAM_DATACNT_THRES + 1, &frc_objalloc, mem);
   frc->fr.stream.type = NGTCP2_FRAME_STREAM;
+  frc->fr.stream.flags = 0;
   frc->fr.stream.fin = 1;
+  frc->fr.stream.stream_id = 0;
   frc->fr.stream.offset = 457;
   frc->fr.stream.datacnt = NGTCP2_FRAME_CHAIN_STREAM_DATACNT_THRES + 1;
   data = frc->fr.stream.data;
@@ -884,7 +899,9 @@ void test_ngtcp2_strm_streamfrq_unacked_pop(void) {
 
   ngtcp2_frame_chain_stream_datacnt_objalloc_new(&frc, 1, &frc_objalloc, mem);
   frc->fr.stream.type = NGTCP2_FRAME_STREAM;
+  frc->fr.stream.flags = 0;
   frc->fr.stream.fin = 1;
+  frc->fr.stream.stream_id = 0;
   frc->fr.stream.offset = 0;
   frc->fr.stream.datacnt = 1;
   data = frc->fr.stream.data;
