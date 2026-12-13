@@ -31,9 +31,11 @@
 
 static const MunitTest tests[] = {
   munit_void_test(test_ngtcp2_ksl_insert),
+  munit_void_test(test_ngtcp2_ksl_insert_front),
   munit_void_test(test_ngtcp2_ksl_clear),
   munit_void_test(test_ngtcp2_ksl_range),
   munit_void_test(test_ngtcp2_ksl_update_key_range),
+  munit_void_test(test_ngtcp2_ksl_update_key_hint),
   munit_void_test(test_ngtcp2_ksl_dup),
   munit_void_test(test_ngtcp2_ksl_remove_hint),
   munit_void_test(test_ngtcp2_ksl_remove),
@@ -236,6 +238,62 @@ void test_ngtcp2_ksl_insert(void) {
   ngtcp2_ksl_free(&ksl);
 }
 
+void test_ngtcp2_ksl_insert_front(void) {
+  const ngtcp2_mem *mem = ngtcp2_mem_default();
+  ngtcp2_ksl ksl;
+  size_t i;
+  uint64_t k;
+  ngtcp2_ksl_it it;
+
+  /* Insert without head */
+  ngtcp2_ksl_init(&ksl, ngtcp2_ksl_uint64_less, ngtcp2_ksl_uint64_less_search,
+                  sizeof(uint64_t), mem);
+
+  k = 1;
+
+  assert_int(0, ==, ngtcp2_ksl_insert_front(&ksl, &it, &k, NULL));
+  assert_size(1, ==, ngtcp2_ksl_len(&ksl));
+  assert_uint64(1, ==, *(uint64_t *)ngtcp2_ksl_it_key(&it));
+  assert_int(0, ==, ngtcp2_ksl_remove(&ksl, NULL, &k));
+  assert_int(0, ==, ngtcp2_ksl_insert_front(&ksl, &it, &k, NULL));
+  assert_size(1, ==, ngtcp2_ksl_len(&ksl));
+  assert_uint64(1, ==, *(uint64_t *)ngtcp2_ksl_it_key(&it));
+
+  ngtcp2_ksl_free(&ksl);
+
+  /* Insert on full */
+  ngtcp2_ksl_init(&ksl, ngtcp2_ksl_uint64_less, ngtcp2_ksl_uint64_less_search,
+                  sizeof(uint64_t), mem);
+
+  for (i = 0; i < NGTCP2_KSL_MAX_NBLK; ++i) {
+    k = i + 2;
+
+    assert_int(0, ==, ngtcp2_ksl_insert(&ksl, NULL, &k, NULL));
+  }
+
+  k = 1;
+
+  assert_int(0, ==, ngtcp2_ksl_insert_front(&ksl, &it, &k, NULL));
+  assert_size(NGTCP2_KSL_MAX_NBLK + 1, ==, ngtcp2_ksl_len(&ksl));
+  assert_uint64(1, ==, *(uint64_t *)ngtcp2_ksl_it_key(&it));
+
+  k = 0;
+
+  assert_int(0, ==, ngtcp2_ksl_insert_front(&ksl, NULL, &k, NULL));
+
+  it = ngtcp2_ksl_begin(&ksl);
+
+  assert_uint64(0, ==, *(uint64_t *)ngtcp2_ksl_it_key(&it));
+
+  k = 2;
+  it = ngtcp2_ksl_lower_bound(&ksl, &k);
+
+  assert_false(ngtcp2_ksl_it_end(&it));
+  assert_uint64(k, ==, *(uint64_t *)ngtcp2_ksl_it_key(&it));
+
+  ngtcp2_ksl_free(&ksl);
+}
+
 void test_ngtcp2_ksl_clear(void) {
   ngtcp2_ksl ksl;
   const ngtcp2_mem *mem = ngtcp2_mem_default();
@@ -431,6 +489,91 @@ void test_ngtcp2_ksl_update_key_range(void) {
 
   assert_uint64(74, ==, r.begin);
   assert_uint64(75, ==, r.end);
+
+  ngtcp2_ksl_free(&ksl);
+}
+
+void test_ngtcp2_ksl_update_key_hint(void) {
+  const ngtcp2_mem *mem = ngtcp2_mem_default();
+  ngtcp2_ksl ksl;
+  uint64_t k;
+  ngtcp2_ksl_it it;
+  size_t i;
+
+  ngtcp2_ksl_init(&ksl, ngtcp2_ksl_uint64_less, ngtcp2_ksl_uint64_less_search,
+                  sizeof(uint64_t), mem);
+
+  k = 100;
+
+  assert_int(0, ==, ngtcp2_ksl_insert(&ksl, &it, &k, NULL));
+
+  /* We have head only, so this takes the fast path. */
+  k = 200;
+  ngtcp2_ksl_update_key_hint(&ksl, &it, &k);
+
+  assert_uint64(k, ==, *(uint64_t *)ngtcp2_ksl_it_key(&it));
+
+  it = ngtcp2_ksl_lower_bound(&ksl, &k);
+
+  assert_false(ngtcp2_ksl_it_end(&it));
+  assert_uint64(k, ==, *(uint64_t *)ngtcp2_ksl_it_key(&it));
+
+  k = 100;
+
+  assert_int(0, ==, ngtcp2_ksl_insert(&ksl, &it, &k, NULL));
+
+  /* This also takes the fast path */
+  k = 99;
+  ngtcp2_ksl_update_key_hint(&ksl, &it, &k);
+
+  assert_uint64(k, ==, *(uint64_t *)ngtcp2_ksl_it_key(&it));
+
+  it = ngtcp2_ksl_lower_bound(&ksl, &k);
+
+  assert_false(ngtcp2_ksl_it_end(&it));
+  assert_uint64(k, ==, *(uint64_t *)ngtcp2_ksl_it_key(&it));
+
+  ngtcp2_ksl_free(&ksl);
+
+  ngtcp2_ksl_init(&ksl, ngtcp2_ksl_uint64_less, ngtcp2_ksl_uint64_less_search,
+                  sizeof(uint64_t), mem);
+
+  for (i = 0; i < NGTCP2_KSL_MAX_NBLK + NGTCP2_KSL_MAX_NBLK / 2; ++i) {
+    k = i * 10;
+
+    assert_int(0, ==, ngtcp2_ksl_insert(&ksl, NULL, &k, NULL));
+  }
+
+  it = ngtcp2_ksl_end(&ksl);
+
+  assert_size(NGTCP2_KSL_MAX_NBLK, ==, it.i);
+
+  ngtcp2_ksl_it_prev(&it);
+
+  /* This takes the slow path because it is the last key of non-head
+     block. */
+  k = *(uint64_t *)ngtcp2_ksl_it_key(&it) + 1;
+  ngtcp2_ksl_update_key_hint(&ksl, &it, &k);
+
+  assert_uint64(k, ==, *(uint64_t *)ngtcp2_ksl_it_key(&it));
+
+  it = ngtcp2_ksl_lower_bound(&ksl, &k);
+
+  assert_false(ngtcp2_ksl_it_end(&it));
+  assert_uint64(k, ==, *(uint64_t *)ngtcp2_ksl_it_key(&it));
+
+  ngtcp2_ksl_it_prev(&it);
+
+  /* This takes the fast path. */
+  k = *(uint64_t *)ngtcp2_ksl_it_key(&it) + 1;
+  ngtcp2_ksl_update_key_hint(&ksl, &it, &k);
+
+  assert_uint64(k, ==, *(uint64_t *)ngtcp2_ksl_it_key(&it));
+
+  it = ngtcp2_ksl_lower_bound(&ksl, &k);
+
+  assert_false(ngtcp2_ksl_it_end(&it));
+  assert_uint64(k, ==, *(uint64_t *)ngtcp2_ksl_it_key(&it));
 
   ngtcp2_ksl_free(&ksl);
 }
