@@ -4315,13 +4315,8 @@ static ngtcp2_ssize conn_write_pkt(ngtcp2_conn *conn, ngtcp2_pkt_info *pi,
           continue;
         }
 
-        ngtcp2_conn_tx_strmq_pop(conn);
         ++strm->cycle;
-        rv = ngtcp2_conn_tx_strmq_push(conn, strm);
-        if (rv != 0) {
-          assert(ngtcp2_err_is_fatal(rv));
-          return rv;
-        }
+        ngtcp2_conn_tx_strmq_sift_down(conn, strm);
       }
     }
 
@@ -14209,6 +14204,10 @@ void ngtcp2_conn_tx_strmq_pop(ngtcp2_conn *conn) {
 
 int ngtcp2_conn_tx_strmq_push(ngtcp2_conn *conn, ngtcp2_strm *strm) {
   return ngtcp2_pq_push(&conn->tx.strmq, &strm->pe);
+}
+
+void ngtcp2_conn_tx_strmq_sift_down(ngtcp2_conn *conn, ngtcp2_strm *strm) {
+  ngtcp2_pq_sift_down(&conn->tx.strmq, &strm->pe);
 }
 
 int ngtcp2_conn_tx_strmq_push_if_not(ngtcp2_conn *conn, ngtcp2_strm *strm) {
