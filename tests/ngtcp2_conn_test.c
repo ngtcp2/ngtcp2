@@ -23660,10 +23660,10 @@ void test_ngtcp2_conn_crumble_initial_pkt(void) {
 
   /* This is the data after the removed data. */
   assert_uint64(NGTCP2_FRAME_CRYPTO, ==, frc->fr.hd.type);
-  assert_uint64(ngtcp2_buf_len(&tls_buf) - 1, ==, frc->fr.stream.offset);
+  assert_uint64(ngtcp2_buf_len(&tls_buf) - 3, ==, frc->fr.stream.offset);
   assert_size(2, ==, frc->fr.stream.datacnt);
-  assert_size(1, ==, frc->fr.stream.data[0].len);
-  assert_ptr_equal(end_data + 4, frc->fr.stream.data[0].base);
+  assert_size(3, ==, frc->fr.stream.data[0].len);
+  assert_ptr_equal(end_data + 2, frc->fr.stream.data[0].base);
   assert_size(735, ==, frc->fr.stream.data[1].len);
   assert_null(frc->next);
 
@@ -23709,7 +23709,7 @@ void test_ngtcp2_conn_crumble_initial_pkt(void) {
   assert_uint64(341, ==, frc->fr.stream.offset);
   assert_true(frc->flags & NGTCP2_FRAME_CHAIN_FLAG_VEC_TAIL_SPLIT);
   assert_size(1, ==, frc->fr.stream.datacnt);
-  assert_size(4, ==, frc->fr.stream.data[0].len);
+  assert_size(2, ==, frc->fr.stream.data[0].len);
   assert_ptr_equal(end_data, frc->fr.stream.data[0].base);
   assert_not_null(frc->next);
 
@@ -23718,7 +23718,7 @@ void test_ngtcp2_conn_crumble_initial_pkt(void) {
   assert_uint64(NGTCP2_FRAME_CRYPTO, ==, frc->fr.hd.type);
   assert_uint64(ngtcp2_buf_len(&tls_buf) + 735, ==, frc->fr.stream.offset);
   assert_size(1, ==, frc->fr.stream.datacnt);
-  assert_size(1022, ==, frc->fr.stream.data[0].len);
+  assert_size(1024, ==, frc->fr.stream.data[0].len);
   assert_null(frc->next);
 
   slen = ngtcp2_pkt_decode_hd_long(&hd, buf, (size_t)spktlen);
@@ -23814,10 +23814,10 @@ void test_ngtcp2_conn_crumble_initial_pkt(void) {
 
   /* This is the data after the removed data. */
   assert_uint64(NGTCP2_FRAME_CRYPTO, ==, frc->fr.hd.type);
-  assert_uint64(ngtcp2_buf_len(&tls_buf) - 1, ==, frc->fr.stream.offset);
+  assert_uint64(ngtcp2_buf_len(&tls_buf) - 3, ==, frc->fr.stream.offset);
   assert_size(1, ==, frc->fr.stream.datacnt);
-  assert_size(1, ==, frc->fr.stream.data[0].len);
-  assert_ptr_equal(end_data + 4, frc->fr.stream.data[0].base);
+  assert_size(3, ==, frc->fr.stream.data[0].len);
+  assert_ptr_equal(end_data + 2, frc->fr.stream.data[0].base);
   assert_not_null(frc->next);
 
   frc = frc->next;
@@ -23826,7 +23826,7 @@ void test_ngtcp2_conn_crumble_initial_pkt(void) {
   assert_uint64(NGTCP2_FRAME_CRYPTO, ==, frc->fr.hd.type);
   assert_uint64(341, ==, frc->fr.stream.offset);
   assert_size(1, ==, frc->fr.stream.datacnt);
-  assert_size(4, ==, frc->fr.stream.data[0].len);
+  assert_size(2, ==, frc->fr.stream.data[0].len);
   assert_ptr_equal(end_data, frc->fr.stream.data[0].base);
   assert_not_null(frc->next);
 
