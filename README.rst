@@ -66,7 +66,7 @@ directory require at least one of the following TLS backends:
 - GnuTLS >= 3.7.5
 - BoringSSL (commit ed9209cff8b5a2fbc6c10050f29b3355048bda85);
   or aws-lc >= 1.39.0
-- Picotls (commit a2d95de4c875d6dcb27658e476e3b624f4381bf0)
+- Picotls (commit 599baf2fed416f9d2acad15eb99b5489c96492ce)
 - wolfSSL >= 5.5.0
 - LibreSSL >= v3.9.2
 - OpenSSL >= 3.5.0 (experimental)
