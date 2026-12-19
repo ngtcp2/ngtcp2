@@ -1414,8 +1414,7 @@ static int conn_new(ngtcp2_conn **pconn, const ngtcp2_cid *dcid,
   callbacks->rand((uint8_t *)&seed, sizeof(seed), &settings->rand_ctx);
   ngtcp2_map_init(&(*pconn)->strms, seed, mem);
 
-  callbacks->rand((uint8_t *)&seed, sizeof(seed), &settings->rand_ctx);
-  ngtcp2_pcg32_init(&(*pconn)->pcg, seed);
+  ngtcp2_pcg32_init(&(*pconn)->pcg, ++seed);
 
   ngtcp2_pq_init(&(*pconn)->tx.strmq, cycle_less, mem);
 
