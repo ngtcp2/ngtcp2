@@ -10607,6 +10607,10 @@ static ngtcp2_ssize conn_read_handshake(ngtcp2_conn *conn,
 
     if (conn_is_tls_handshake_completed(conn) &&
         !(conn->flags & NGTCP2_CONN_FLAG_HANDSHAKE_COMPLETED)) {
+      if (!(conn->flags & NGTCP2_CONN_FLAG_TRANSPORT_PARAM_RECVED)) {
+        return NGTCP2_ERR_REQUIRED_TRANSPORT_PARAM;
+      }
+
       rv = conn_handshake_completed(conn);
       if (rv != 0) {
         return rv;
@@ -10616,6 +10620,11 @@ static ngtcp2_ssize conn_read_handshake(ngtcp2_conn *conn,
       if (rv != 0) {
         return rv;
       }
+    }
+
+    if ((size_t)nread < pktlen &&
+        !(conn->flags & NGTCP2_CONN_FLAG_TRANSPORT_PARAM_RECVED)) {
+      return NGTCP2_ERR_REQUIRED_TRANSPORT_PARAM;
     }
 
     return nread;
@@ -14627,6 +14636,7 @@ ngtcp2_tstamp ngtcp2_conn_get_idle_expiry(const ngtcp2_conn *conn) {
      completion. */
 
   if (!conn_is_tls_handshake_completed(conn) ||
+      !conn->remote.transport_params ||
       conn->remote.transport_params->max_idle_timeout == 0 ||
       (conn->local.transport_params.max_idle_timeout &&
        conn->local.transport_params.max_idle_timeout <
