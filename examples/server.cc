@@ -223,7 +223,7 @@ Stream::open_file(const std::filesystem::path &path) {
   } else {
     fe.fd = fd;
     // A file larger than the address space cannot be mapped.
-    if (std::cmp_greater(st.st_size, std::numeric_limits<size_t>::max())) {
+    if (!std::in_range<size_t>(st.st_size)) {
       close(fd);
       return std::unexpected{Error::INTEGER_OVERFLOW};
     }
@@ -3128,9 +3128,9 @@ int main(int argc, char **argv) {
         // --origin
         auto origin = std::string_view{optarg};
 
-        if (auto max = std::numeric_limits<uint16_t>::max();
-            max < origin.size()) {
-          std::println(stderr, "origin: must be less than or equal to {}", max);
+        if (!std::in_range<uint16_t>(origin.size())) {
+          std::println(stderr, "origin: must be less than or equal to {}",
+                       std::numeric_limits<uint16_t>::max());
           exit(EXIT_FAILURE);
         }
 
@@ -3178,10 +3178,11 @@ int main(int argc, char **argv) {
           exit(EXIT_FAILURE);
         }
 
-        if (auto max = std::numeric_limits<size_t>::max(); *n > max) {
+        if (!std::in_range<size_t>(*n)) {
           std::println(
             stderr,
-            "write-stream-data-thresh: must be less than or equal to {}", max);
+            "write-stream-data-thresh: must be less than or equal to {}",
+            std::numeric_limits<size_t>::max());
           exit(EXIT_FAILURE);
         }
 
@@ -3210,7 +3211,7 @@ int main(int argc, char **argv) {
   if (auto n = util::parse_uint(port); !n) {
     std::println(stderr, "port: invalid port number");
     exit(EXIT_FAILURE);
-  } else if (*n > 65535) {
+  } else if (!std::in_range<uint16_t>(*n)) {
     std::println(stderr, "port: must not exceed 65535");
     exit(EXIT_FAILURE);
   } else {

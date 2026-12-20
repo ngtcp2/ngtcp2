@@ -31,6 +31,7 @@
 #include <memory>
 #include <fstream>
 #include <iomanip>
+#include <utility>
 
 #include <unistd.h>
 #include <getopt.h>
@@ -2807,6 +2808,10 @@ int main(int argc, char **argv) {
       exit(EXIT_FAILURE);
     }
     config.fd = fd;
+    if (!std::in_range<size_t>(st.st_size)) {
+      std::println(stderr, "data: File size is too large");
+      exit(EXIT_FAILURE);
+    }
     config.datalen = static_cast<size_t>(st.st_size);
     if (config.datalen) {
       auto addr = mmap(nullptr, config.datalen, PROT_READ, MAP_SHARED, fd, 0);

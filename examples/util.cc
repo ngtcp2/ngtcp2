@@ -47,6 +47,7 @@
 #include <algorithm>
 #include <limits>
 #include <charconv>
+#include <utility>
 
 #include "template.h"
 
@@ -797,6 +798,10 @@ read_file(const std::filesystem::path &path) {
 
   auto size = lseek(fd, 0, SEEK_END);
   if (size == static_cast<off_t>(-1)) {
+    return std::unexpected{Error::IO};
+  }
+
+  if (!std::in_range<size_t>(size)) {
     return std::unexpected{Error::IO};
   }
 
