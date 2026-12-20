@@ -817,6 +817,8 @@ typedef struct NGTCP2_ALIGN(8) ngtcp2_pkt_info {
  * endpoint exhibits the behavior that causes the excessive load to
  * the local endpoint or the application performs actions that cause
  * excessive load.
+ *
+ * .. version-added:: 1.27.0
  */
 #define NGTCP2_ERR_EXCESSIVE_LOAD -503
 
