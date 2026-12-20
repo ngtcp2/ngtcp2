@@ -117,7 +117,7 @@ void test_ngtcp2_qlog_write_start_end(void) {
   ngtcp2_qlog_pkt_received_end(&qlog, &hd, 1414);
 
   assert_string_equal(
-    "\x1E{\"time\":999,\"name\":\"quic:packet_received\","
+    "\x1E{\"time\":999.000000,\"name\":\"quic:packet_received\","
     "\"data\":{\"frames\":[],"
     "\"header\":{\"packet_type\":\"1RTT\",\"packet_number\":912},"
     "\"raw\":{\"length\":1414}}}\n",
@@ -134,7 +134,7 @@ void test_ngtcp2_qlog_write_start_end(void) {
   ngtcp2_qlog_pkt_received_end(&qlog, &hd, 1200);
 
   assert_string_equal(
-    "\x1E{\"time\":999,\"name\":\"quic:packet_received\","
+    "\x1E{\"time\":999.000000,\"name\":\"quic:packet_received\","
     "\"data\":{\"frames\":[],"
     "\"header\":{\"packet_type\":\"initial\",\"packet_number\":1000000007},"
     "\"raw\":{\"length\":1200}}}\n",
@@ -153,7 +153,7 @@ void test_ngtcp2_qlog_write_start_end(void) {
   ngtcp2_qlog_pkt_received_end(&qlog, &hd, 1200);
 
   assert_string_equal(
-    "\x1E{\"time\":999,\"name\":\"quic:packet_received\","
+    "\x1E{\"time\":999.000000,\"name\":\"quic:packet_received\","
     "\"data\":{\"frames\":[],"
     "\"header\":{\"packet_type\":\"initial\",\"packet_number\":1000000007,"
     "\"token\":{\"raw\":{\"data\":\"deadbeef\"}}},"
@@ -171,7 +171,7 @@ void test_ngtcp2_qlog_write_start_end(void) {
   ngtcp2_qlog_pkt_received_end(&qlog, &hd, 1200);
 
   assert_string_equal(
-    "\x1E{\"time\":999,\"name\":\"quic:packet_received\","
+    "\x1E{\"time\":999.000000,\"name\":\"quic:packet_received\","
     "\"data\":{\"frames\":[],"
     "\"header\":{\"packet_type\":\"handshake\",\"packet_number\":1000000007},"
     "\"raw\":{\"length\":1200}}}\n",
@@ -188,7 +188,7 @@ void test_ngtcp2_qlog_write_start_end(void) {
   ngtcp2_qlog_pkt_received_end(&qlog, &hd, 1200);
 
   assert_string_equal(
-    "\x1E{\"time\":999,\"name\":\"quic:packet_received\","
+    "\x1E{\"time\":999.000000,\"name\":\"quic:packet_received\","
     "\"data\":{\"frames\":[],"
     "\"header\":{\"packet_type\":\"0RTT\",\"packet_number\":1000000007},"
     "\"raw\":{\"length\":1200}}}\n",
@@ -202,11 +202,12 @@ void test_ngtcp2_qlog_write_start_end(void) {
   ngtcp2_qlog_pkt_received_start(&qlog);
   ngtcp2_qlog_pkt_received_end(&qlog, &hd, 1200);
 
-  assert_string_equal("\x1E{\"time\":999,\"name\":\"quic:packet_received\","
-                      "\"data\":{\"frames\":[],"
-                      "\"header\":{\"packet_type\":\"unknown\"},"
-                      "\"raw\":{\"length\":1200}}}\n",
-                      (const char *)buf);
+  assert_string_equal(
+    "\x1E{\"time\":999.000000,\"name\":\"quic:packet_received\","
+    "\"data\":{\"frames\":[],"
+    "\"header\":{\"packet_type\":\"unknown\"},"
+    "\"raw\":{\"length\":1200}}}\n",
+    (const char *)buf);
 }
 
 void test_ngtcp2_qlog_write_frame(void) {
@@ -260,7 +261,7 @@ void test_ngtcp2_qlog_write_frame(void) {
     *qlog.buf.last = '\0';
 
     assert_string_equal(
-      "{\"frame_type\":\"ack\",\"ack_delay\":31,\"acked_ranges\":[["
+      "{\"frame_type\":\"ack\",\"ack_delay\":31.000000,\"acked_ranges\":[["
       "1000000007]]},",
       (const char *)qlog.buf.begin);
   }
@@ -285,7 +286,7 @@ void test_ngtcp2_qlog_write_frame(void) {
     *qlog.buf.last = '\0';
 
     assert_string_equal(
-      "{\"frame_type\":\"ack\",\"ack_delay\":31,\"acked_ranges\":[["
+      "{\"frame_type\":\"ack\",\"ack_delay\":31.000000,\"acked_ranges\":[["
       "999999996,1000000007],[999999904,999999977]]},",
       (const char *)qlog.buf.begin);
   }
@@ -311,7 +312,7 @@ void test_ngtcp2_qlog_write_frame(void) {
     *qlog.buf.last = '\0';
 
     assert_string_equal(
-      "{\"frame_type\":\"ack\",\"ack_delay\":31,\"acked_ranges\":[["
+      "{\"frame_type\":\"ack\",\"ack_delay\":31.000000,\"acked_ranges\":[["
       "999999996,1000000007],[999999904,999999977],[999999902]]},",
       (const char *)qlog.buf.begin);
   }
@@ -335,7 +336,7 @@ void test_ngtcp2_qlog_write_frame(void) {
     *qlog.buf.last = '\0';
 
     assert_string_equal(
-      "{\"frame_type\":\"ack\",\"ack_delay\":31,\"acked_ranges\":[["
+      "{\"frame_type\":\"ack\",\"ack_delay\":31.000000,\"acked_ranges\":[["
       "1000000007]],\"ect1\":678912,\"ect0\":892363,\"ce\":956923},",
       (const char *)qlog.buf.begin);
   }
@@ -861,7 +862,7 @@ void test_ngtcp2_qlog_parameters_set_transport_params(void) {
                                               NGTCP2_QLOG_INITIATOR_LOCAL);
 
   assert_string_equal(
-    "\x1E{\"time\":18446744073709,\"name\":\"quic:parameters_set\","
+    "\x1E{\"time\":18446744073709.551615,\"name\":\"quic:parameters_set\","
     "\"data\":{\"initiator\":\"local\","
     "\"initial_source_connection_id\":"
     "\"787e47b6f2ae4bb6000000000000000000000000\","
@@ -906,7 +907,7 @@ void test_ngtcp2_qlog_parameters_set_transport_params(void) {
                                               NGTCP2_QLOG_INITIATOR_REMOTE);
 
   assert_string_equal(
-    "\x1E{\"time\":18446744073709,\"name\":\"quic:parameters_set\","
+    "\x1E{\"time\":18446744073709.551615,\"name\":\"quic:parameters_set\","
     "\"data\":{\"initiator\":\"remote\","
     "\"initial_source_connection_id\":"
     "\"787e47b6f2ae4bb6000000000000000000000000\","
@@ -948,7 +949,7 @@ void test_ngtcp2_qlog_parameters_set_transport_params(void) {
                                               NGTCP2_QLOG_INITIATOR_REMOTE);
 
   assert_string_equal(
-    "\x1E{\"time\":18446744073709,\"name\":\"quic:parameters_set\","
+    "\x1E{\"time\":18446744073709.551615,\"name\":\"quic:parameters_set\","
     "\"data\":{\"initiator\":\"remote\","
     "\"initial_source_connection_id\":"
     "\"787e47b6f2ae4bb6000000000000000000000000\","
@@ -996,7 +997,7 @@ void test_ngtcp2_qlog_parameters_set_transport_params(void) {
                                               NGTCP2_QLOG_INITIATOR_REMOTE);
 
   assert_string_equal(
-    "\x1e{\"time\":18446744073709,\"name\":\"quic:parameters_set\","
+    "\x1e{\"time\":18446744073709.551615,\"name\":\"quic:parameters_set\","
     "\"data\":{\"initiator\":\"remote\","
     "\"initial_source_connection_id\":"
     "\"787e47b6f2ae4bb6000000000000000000000000\","
@@ -1043,12 +1044,12 @@ void test_ngtcp2_qlog_metrics_updated(void) {
 
   ngtcp2_qlog_metrics_updated(&qlog, &cstat);
 
-  assert_string_equal("\x1E{\"time\":18446744073709,"
+  assert_string_equal("\x1E{\"time\":18446744073709.551615,"
                       "\"name\":\"quic:recovery_metrics_updated\",\"data\":{"
-                      "\"min_rtt\":18446744073709,"
-                      "\"smoothed_rtt\":18446744073709,"
-                      "\"latest_rtt\":18446744073709,"
-                      "\"rtt_variance\":18446744073709,"
+                      "\"min_rtt\":18446744073709.551614,"
+                      "\"smoothed_rtt\":18446744073709.551615,"
+                      "\"latest_rtt\":18446744073709.551615,"
+                      "\"rtt_variance\":18446744073709.551615,"
                       "\"pto_count\":4294967295,"
                       "\"congestion_window\":18446744073709551615,"
                       "\"bytes_in_flight\":18446744073709551615,"
@@ -1074,8 +1075,8 @@ void test_ngtcp2_qlog_pkt_lost(void) {
   ngtcp2_qlog_pkt_lost(&qlog, &ent);
 
   assert_string_equal(
-    "\x1E{\"time\":18446744073709,\"name\":\"quic:packet_lost\",\"data\":{"
-    "\"header\":{"
+    "\x1E{\"time\":18446744073709.551615,\"name\":\"quic:packet_lost\","
+    "\"data\":{\"header\":{"
     "\"packet_type\":\"handshake\",\"packet_number\":4611686018427387903}}}\n",
     (const char *)buf);
 }
@@ -1098,8 +1099,8 @@ void test_ngtcp2_qlog_retry_pkt_received(void) {
   ngtcp2_qlog_retry_pkt_received(&qlog, &hd, &retry);
 
   assert_string_equal(
-    "\x1E{\"time\":18446744073709,\"name\":\"quic:packet_received\",\"data\":{"
-    "\"header\":{"
+    "\x1E{\"time\":18446744073709.551615,\"name\":\"quic:packet_received\","
+    "\"data\":{\"header\":{"
     "\"packet_type\":\"retry\",\"token\":{\"raw\":{\"data\":\"deadbeef\"}}}}}"
     "\n",
     (const char *)buf);
@@ -1122,8 +1123,8 @@ void test_ngtcp2_qlog_stateless_reset_pkt_received(void) {
   ngtcp2_qlog_stateless_reset_pkt_received(&qlog, &sr);
 
   assert_string_equal(
-    "\x1E{\"time\":18446744073709,\"name\":\"quic:packet_received\",\"data\":{"
-    "\"header\":{"
+    "\x1E{\"time\":18446744073709.551615,\"name\":\"quic:packet_received\","
+    "\"data\":{\"header\":{"
     "\"packet_type\":\"stateless_reset\"},"
     "\"stateless_reset_token\":\"f1e2d3c4b5a6079889706a5b4c3d2e1f\"}}\n",
     (const char *)buf);
@@ -1149,8 +1150,8 @@ void test_ngtcp2_qlog_version_negotiation_pkt_received(void) {
                                                ngtcp2_arraylen(versions));
 
   assert_string_equal(
-    "\x1E{\"time\":18446744073709,\"name\":\"quic:packet_received\",\"data\":{"
-    "\"header\":{"
+    "\x1E{\"time\":18446744073709.551615,\"name\":\"quic:packet_received\","
+    "\"data\":{\"header\":{"
     "\"packet_type\":\"version_negotiation\"},\"supported_versions\":["
     "\"baddcafe\",\"deadbeef\",\"facefeed\",\"baadf00d\"]}}\n",
     (const char *)buf);
