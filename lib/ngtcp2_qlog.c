@@ -67,11 +67,11 @@ static uint8_t *write_cid(uint8_t *p, const ngtcp2_cid *cid) {
 }
 
 static uint8_t *write_tstamp(uint8_t *p, ngtcp2_tstamp ts) {
-  return ngtcp2_encode_uint(p, ts / NGTCP2_MILLISECONDS);
+  return ngtcp2_encode_duration_msf(p, (ngtcp2_duration)ts);
 }
 
 static uint8_t *write_duration(uint8_t *p, ngtcp2_duration duration) {
-  return ngtcp2_encode_uint(p, duration / NGTCP2_MILLISECONDS);
+  return ngtcp2_encode_duration_msf(p, duration);
 }
 
 static uint8_t *write_bool(uint8_t *p, int b) {
@@ -402,7 +402,7 @@ static uint8_t *write_ack_frame(uint8_t *p, const ngtcp2_ack *fr) {
   const ngtcp2_ack_range *range;
 
   /*
-   * {"frame_type":"ack","ack_delay":0000000000000000000,"acked_ranges":[]}
+   * {"frame_type":"ack","ack_delay":00000000000000.000000,"acked_ranges":[]}
    *
    * each range:
    * [0000000000000000000,0000000000000000000],
@@ -410,7 +410,7 @@ static uint8_t *write_ack_frame(uint8_t *p, const ngtcp2_ack *fr) {
    * ecn:
    * ,"ect1":0000000000000000000,"ect0":0000000000000000000,"ce":0000000000000000000
    */
-#define NGTCP2_QLOG_ACK_FRAME_BASE_OVERHEAD 70
+#define NGTCP2_QLOG_ACK_FRAME_BASE_OVERHEAD 72
 #define NGTCP2_QLOG_ACK_FRAME_RANGE_OVERHEAD 42
 #define NGTCP2_QLOG_ACK_FRAME_ECN_OVERHEAD 79
 

@@ -123,4 +123,12 @@ size_t ngtcp2_encode_uintlen(uint64_t n);
  */
 uint8_t *ngtcp2_encode_uint(uint8_t *dest, uint64_t n);
 
+/*
+ * ngtcp2_encode_duration_msf encodes |d| as fractional millisecond
+ * with nanosecond precision.  Its fractional part always consists of
+ * 6 digits.  This function returns the pointer to the buffer past the
+ * last byte written.
+ */
+uint8_t *ngtcp2_encode_duration_msf(uint8_t *dest, ngtcp2_duration d);
+
 #endif /* !defined(NGTCP2_STR_H) */
