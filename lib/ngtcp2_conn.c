@@ -3353,18 +3353,6 @@ static uint64_t conn_initial_stream_rx_offset(ngtcp2_conn *conn,
 }
 
 /*
- * conn_should_send_max_stream_data returns nonzero if MAX_STREAM_DATA
- * frame should be send for |strm|.
- */
-static int conn_should_send_max_stream_data(const ngtcp2_conn *conn,
-                                            const ngtcp2_strm *strm) {
-  uint64_t inc = strm->rx.unsent_max_offset - strm->rx.max_offset;
-  (void)conn;
-
-  return strm->rx.window < 4 * inc;
-}
-
-/*
  * conn_should_send_max_data returns nonzero if MAX_DATA frame should
  * be sent.
  */
@@ -4206,10 +4194,7 @@ static ngtcp2_ssize conn_write_pkt(ngtcp2_conn *conn, ngtcp2_pkt_info *pi,
           strm->flags &= ~NGTCP2_STRM_FLAG_SEND_STREAM_DATA_BLOCKED;
         }
 
-        if (!(strm->flags &
-              (NGTCP2_STRM_FLAG_SHUT_RD | NGTCP2_STRM_FLAG_STOP_SENDING |
-               NGTCP2_STRM_FLAG_RESET_STREAM_RECVED)) &&
-            conn_should_send_max_stream_data(conn, strm)) {
+        if (ngtcp2_strm_should_send_max_stream_data(strm)) {
           rv = ngtcp2_frame_chain_objalloc_new(&nfrc, &conn->frc_objalloc);
           if (rv != 0) {
             assert(ngtcp2_err_is_fatal(rv));
@@ -13774,10 +13759,7 @@ static int conn_extend_max_stream_offset(ngtcp2_conn *conn, ngtcp2_strm *strm,
     strm->rx.unsent_max_offset += datalen;
   }
 
-  if (!(strm->flags &
-        (NGTCP2_STRM_FLAG_SHUT_RD | NGTCP2_STRM_FLAG_STOP_SENDING |
-         NGTCP2_STRM_FLAG_RESET_STREAM_RECVED)) &&
-      conn_should_send_max_stream_data(conn, strm)) {
+  if (ngtcp2_strm_should_send_max_stream_data(strm)) {
     return ngtcp2_conn_tx_strmq_push_if_not(conn, strm);
   }
 

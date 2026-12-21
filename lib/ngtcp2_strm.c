@@ -804,6 +804,19 @@ int ngtcp2_strm_require_retransmit_stream_data_blocked(
          !(strm->flags & NGTCP2_STRM_FLAG_SHUT_WR);
 }
 
+int ngtcp2_strm_should_send_max_stream_data(const ngtcp2_strm *strm) {
+  uint64_t inc;
+
+  if (strm->flags & (NGTCP2_STRM_FLAG_SHUT_RD | NGTCP2_STRM_FLAG_STOP_SENDING |
+                     NGTCP2_STRM_FLAG_RESET_STREAM_RECVED)) {
+    return 0;
+  }
+
+  inc = strm->rx.unsent_max_offset - strm->rx.max_offset;
+
+  return strm->rx.window < 4 * inc;
+}
+
 size_t ngtcp2_strm_discard_ordered_data(ngtcp2_strm *strm, uint64_t rx_offset) {
   size_t datalen;
   const uint8_t *data;

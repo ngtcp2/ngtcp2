@@ -399,6 +399,12 @@ int ngtcp2_strm_require_retransmit_max_stream_data(
 int ngtcp2_strm_require_retransmit_stream_data_blocked(
   const ngtcp2_strm *strm, const ngtcp2_stream_data_blocked *fr);
 
+/*
+ * ngtcp2_strm_should_send_max_stream_data returns nonzero if
+ * MAX_STREAM_DATA frame should be sent for |strm|.
+ */
+int ngtcp2_strm_should_send_max_stream_data(const ngtcp2_strm *strm);
+
 /* ngtcp2_strm_discard_ordered_data discards the ordered data starting
    at |rx_offset|.  It stops when it finds a gap, which means that a
    portion of the data has not been received yet.  It returns the size
