@@ -794,7 +794,8 @@ int ngtcp2_strm_require_retransmit_max_stream_data(
   const ngtcp2_strm *strm, const ngtcp2_max_stream_data *fr) {
   return fr->max_stream_data == strm->rx.max_offset &&
          !(strm->flags &
-           (NGTCP2_STRM_FLAG_SHUT_RD | NGTCP2_STRM_FLAG_STOP_SENDING));
+           (NGTCP2_STRM_FLAG_SHUT_RD | NGTCP2_STRM_FLAG_STOP_SENDING |
+            NGTCP2_STRM_FLAG_RESET_STREAM_RECVED));
 }
 
 int ngtcp2_strm_require_retransmit_stream_data_blocked(

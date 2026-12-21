@@ -1678,6 +1678,8 @@ void test_ngtcp2_conn_stream_rx_flow_control(void) {
   ngtcp2_tpe tpe;
   ngtcp2_transport_params params;
   conn_options opts;
+  ngtcp2_ssize nwrite;
+  ngtcp2_tstamp t = 0;
 
   server_default_transport_params(&params);
   params.initial_max_stream_data_bidi_remote = 2047;
@@ -1742,6 +1744,92 @@ void test_ngtcp2_conn_stream_rx_flow_control(void) {
 
     assert_uint64(2047 + 1024, ==, strm->rx.max_offset);
   }
+
+  ngtcp2_conn_del(conn);
+
+  /* Do not send MAX_STREAM_DATA after RESET_STREAM is received which
+     is received before calling
+     ngtcp2_conn_extend_max_stream_offset. */
+  client_default_transport_params(&params);
+  params.reset_stream_at = 1;
+
+  opts = (conn_options){
+    .params = &params,
+  };
+
+  setup_default_client_with_options(&conn, opts);
+  ngtcp2_tpe_init_conn(&tpe, conn);
+
+  nwrite = ngtcp2_conn_write_pkt(conn, NULL, NULL, buf, sizeof(buf), ++t);
+
+  assert_ptrdiff(0, <, nwrite);
+
+  rv = ngtcp2_conn_open_bidi_stream(conn, &stream_id, NULL);
+
+  assert_int(0, ==, rv);
+
+  fr.reset_stream = (ngtcp2_reset_stream){
+    .type = NGTCP2_FRAME_RESET_STREAM_AT,
+    .app_error_code = NGTCP2_APP_ERR01,
+    .final_size = 777,
+    .reliable_size = 777,
+  };
+
+  pktlen = ngtcp2_tpe_write_1rtt(&tpe, buf, sizeof(buf), &fr, 1);
+  rv = ngtcp2_conn_read_pkt(conn, &null_path.path, NULL, buf, pktlen, ++t);
+
+  assert_int(0, ==, rv);
+
+  rv = ngtcp2_conn_extend_max_stream_offset(conn, stream_id, 16385);
+
+  assert_int(0, ==, rv);
+
+  nwrite = ngtcp2_conn_write_pkt(conn, NULL, NULL, buf, sizeof(buf), ++t);
+
+  assert_ptrdiff(0, ==, nwrite);
+
+  ngtcp2_conn_del(conn);
+
+  /* Do not send MAX_STREAM_DATA after RESET_STREAM is received which
+     is received after calling
+     ngtcp2_conn_extend_max_stream_offset. */
+  client_default_transport_params(&params);
+  params.reset_stream_at = 1;
+
+  opts = (conn_options){
+    .params = &params,
+  };
+
+  setup_default_client_with_options(&conn, opts);
+  ngtcp2_tpe_init_conn(&tpe, conn);
+
+  nwrite = ngtcp2_conn_write_pkt(conn, NULL, NULL, buf, sizeof(buf), ++t);
+
+  assert_ptrdiff(0, <, nwrite);
+
+  rv = ngtcp2_conn_open_bidi_stream(conn, &stream_id, NULL);
+
+  assert_int(0, ==, rv);
+
+  rv = ngtcp2_conn_extend_max_stream_offset(conn, stream_id, 16385);
+
+  assert_int(0, ==, rv);
+
+  fr.reset_stream = (ngtcp2_reset_stream){
+    .type = NGTCP2_FRAME_RESET_STREAM_AT,
+    .app_error_code = NGTCP2_APP_ERR01,
+    .final_size = 777,
+    .reliable_size = 777,
+  };
+
+  pktlen = ngtcp2_tpe_write_1rtt(&tpe, buf, sizeof(buf), &fr, 1);
+  rv = ngtcp2_conn_read_pkt(conn, &null_path.path, NULL, buf, pktlen, ++t);
+
+  assert_int(0, ==, rv);
+
+  nwrite = ngtcp2_conn_write_pkt(conn, NULL, NULL, buf, sizeof(buf), ++t);
+
+  assert_ptrdiff(0, ==, nwrite);
 
   ngtcp2_conn_del(conn);
 }
