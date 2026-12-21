@@ -8920,7 +8920,8 @@ static int conn_recv_stream_data_blocked(ngtcp2_conn *conn,
     return 0;
   }
 
-  if (strm->flags & NGTCP2_STRM_FLAG_SHUT_RD) {
+  if (strm->flags &
+      (NGTCP2_STRM_FLAG_SHUT_RD | NGTCP2_STRM_FLAG_RESET_STREAM_RECVED)) {
     return NGTCP2_ERR_FINAL_SIZE;
   }
 

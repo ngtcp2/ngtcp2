@@ -5305,6 +5305,53 @@ void test_ngtcp2_conn_recv_stream_data_blocked(void) {
 
   ngtcp2_conn_del(conn);
 
+  /* Receive RESET_STREAM_AT, and then STREAM_DATA_BLOCKED which
+     exceeds final size. */
+  client_default_transport_params(&params);
+  params.reset_stream_at = 1;
+
+  opts = (conn_options){
+    .params = &params,
+  };
+
+  setup_default_client_with_options(&conn, opts);
+  ngtcp2_tpe_init_conn(&tpe, conn);
+
+  ngtcp2_conn_open_bidi_stream(conn, &stream_id, NULL);
+
+  fr.reset_stream = (ngtcp2_reset_stream){
+    .type = NGTCP2_FRAME_RESET_STREAM_AT,
+    .stream_id = stream_id,
+    .app_error_code = NGTCP2_NO_ERROR,
+    .final_size = 11999,
+    .reliable_size = 100,
+  };
+
+  pktlen = ngtcp2_tpe_write_1rtt(&tpe, buf, sizeof(buf), &fr, 1);
+
+  rv = ngtcp2_conn_read_pkt(conn, &null_path.path, NULL, buf, pktlen, ++t);
+
+  assert_int(0, ==, rv);
+
+  strm = ngtcp2_conn_find_stream(conn, stream_id);
+
+  assert_uint64(11999, ==, strm->rx.last_offset);
+  assert_uint64(11999, ==, conn->rx.offset);
+
+  fr.stream_data_blocked = (ngtcp2_stream_data_blocked){
+    .type = NGTCP2_FRAME_STREAM_DATA_BLOCKED,
+    .stream_id = stream_id,
+    .max_stream_data = 12000,
+  };
+
+  pktlen = ngtcp2_tpe_write_1rtt(&tpe, buf, sizeof(buf), &fr, 1);
+
+  rv = ngtcp2_conn_read_pkt(conn, &null_path.path, NULL, buf, pktlen, ++t);
+
+  assert_int(NGTCP2_ERR_FINAL_SIZE, ==, rv);
+
+  ngtcp2_conn_del(conn);
+
   /* Send STOP_SENDING, and then receive STREAM_DATA_BLOCKED. */
   setup_default_client(&conn);
   ngtcp2_tpe_init_conn(&tpe, conn);
