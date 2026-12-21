@@ -198,7 +198,8 @@ static int conn_call_stream_close(ngtcp2_conn *conn, ngtcp2_strm *strm) {
   if (conn->callbacks.stream_close2) {
     flags = NGTCP2_STREAM_CLOSE2_FLAG_NONE;
 
-    if (strm->flags & NGTCP2_STRM_FLAG_TX_STOP_SENDING_APP_ERROR_CODE_SET) {
+    if ((strm->flags & NGTCP2_STRM_FLAG_TX_STOP_SENDING_APP_ERROR_CODE_SET) &&
+        !(strm->flags & NGTCP2_STRM_FLAG_SEND_STOP_SENDING)) {
       flags |= NGTCP2_STREAM_CLOSE2_FLAG_RX_APP_ERROR_CODE_SET;
       rx_app_error_code = strm->tx.stop_sending_app_error_code;
     } else if (strm->flags & NGTCP2_STRM_FLAG_RX_APP_ERROR_CODE_SET) {
@@ -4087,7 +4088,9 @@ static ngtcp2_ssize conn_write_pkt(ngtcp2_conn *conn, ngtcp2_pkt_info *pi,
 
         if (strm->flags & NGTCP2_STRM_FLAG_SEND_STOP_SENDING) {
           if (!ngtcp2_strm_require_retransmit_stop_sending(strm)) {
-            strm->flags &= ~NGTCP2_STRM_FLAG_SEND_STOP_SENDING;
+            strm->flags &=
+              ~(NGTCP2_STRM_FLAG_SEND_STOP_SENDING |
+                NGTCP2_STRM_FLAG_TX_STOP_SENDING_APP_ERROR_CODE_SET);
           } else {
             rv = conn_call_stream_stop_sending(
               conn, strm->stream_id, strm->tx.stop_sending_app_error_code,
