@@ -14463,15 +14463,15 @@ int ngtcp2_conn_initiate_immediate_migration(ngtcp2_conn *conn,
     ngtcp2_conn_add_path_history(conn, &conn->dcid.current, ts);
   }
 
-  ngtcp2_dcid_copy(&conn->dcid.current, &dcid);
-
   /* Restore the maximum UDP payload size of the validated path
      before resetting congestion state because it derives its
      parameters (e.g., send_quantum lower bound) from it. */
   validated_path = ngtcp2_conn_find_path_history(conn, path, ts);
   if (validated_path) {
-    ngtcp2_dcid_apply_validated_path(&conn->dcid.current, validated_path);
+    ngtcp2_dcid_apply_validated_path(&dcid, validated_path);
   }
+
+  ngtcp2_dcid_copy(&conn->dcid.current, &dcid);
 
   conn_reset_congestion_state(conn, ts);
   conn_reset_ecn_validation_state(conn);
