@@ -137,6 +137,7 @@ typedef struct ngtcp2_cc_bbr {
   int in_loss_recovery;
   int prev_probe_too_high;
   int prev_probe_precautionary;
+  int has_seen_rtt;
 } ngtcp2_cc_bbr;
 
 void ngtcp2_cc_bbr_init(ngtcp2_cc_bbr *bbr, ngtcp2_log *log,
