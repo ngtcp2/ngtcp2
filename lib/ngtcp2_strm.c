@@ -784,21 +784,37 @@ int ngtcp2_strm_require_retransmit_reset_stream(const ngtcp2_strm *strm) {
 }
 
 int ngtcp2_strm_require_retransmit_stop_sending(const ngtcp2_strm *strm) {
-  return !(strm->flags & NGTCP2_STRM_FLAG_SHUT_RD) ||
-         ngtcp2_strm_rx_offset(strm) != strm->rx.last_offset;
+  return (!(strm->flags & NGTCP2_STRM_FLAG_SHUT_RD) ||
+          ngtcp2_strm_rx_offset(strm) != strm->rx.last_offset) &&
+         (!(strm->flags & NGTCP2_STRM_FLAG_RESET_STREAM_RECVED) ||
+          ngtcp2_strm_rx_offset(strm) < strm->rx.reliable_offset);
 }
 
 int ngtcp2_strm_require_retransmit_max_stream_data(
   const ngtcp2_strm *strm, const ngtcp2_max_stream_data *fr) {
   return fr->max_stream_data == strm->rx.max_offset &&
          !(strm->flags &
-           (NGTCP2_STRM_FLAG_SHUT_RD | NGTCP2_STRM_FLAG_STOP_SENDING));
+           (NGTCP2_STRM_FLAG_SHUT_RD | NGTCP2_STRM_FLAG_STOP_SENDING |
+            NGTCP2_STRM_FLAG_RESET_STREAM_RECVED));
 }
 
 int ngtcp2_strm_require_retransmit_stream_data_blocked(
   const ngtcp2_strm *strm, const ngtcp2_stream_data_blocked *fr) {
   return fr->max_stream_data == strm->tx.max_offset &&
          !(strm->flags & NGTCP2_STRM_FLAG_SHUT_WR);
+}
+
+int ngtcp2_strm_should_send_max_stream_data(const ngtcp2_strm *strm) {
+  uint64_t inc;
+
+  if (strm->flags & (NGTCP2_STRM_FLAG_SHUT_RD | NGTCP2_STRM_FLAG_STOP_SENDING |
+                     NGTCP2_STRM_FLAG_RESET_STREAM_RECVED)) {
+    return 0;
+  }
+
+  inc = strm->rx.unsent_max_offset - strm->rx.max_offset;
+
+  return strm->rx.window < 4 * inc;
 }
 
 size_t ngtcp2_strm_discard_ordered_data(ngtcp2_strm *strm, uint64_t rx_offset) {
