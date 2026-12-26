@@ -9329,6 +9329,15 @@ static int conn_recv_non_probing_pkt_on_new_path(ngtcp2_conn *conn,
 
   pto = ngtcp2_conn_compute_pto(conn, &conn->pktns);
 
+  validated_path = ngtcp2_conn_find_path_history(conn, path, ts);
+
+  /* Restore the maximum UDP payload size of the validated path
+     before resetting congestion state because it derives its
+     parameters (e.g., send_quantum lower bound) from it. */
+  if (validated_path) {
+    ngtcp2_dcid_apply_validated_path(&dcid, validated_path);
+  }
+
   rv = ngtcp2_pv_new(&pv, &dcid, conn_compute_pv_timeout_pto(conn, pto),
                      NGTCP2_PV_FLAG_NONE, &conn->log, conn->mem);
   if (rv != 0) {
@@ -9368,16 +9377,7 @@ static int conn_recv_non_probing_pkt_on_new_path(ngtcp2_conn *conn,
     }
   }
 
-  validated_path = ngtcp2_conn_find_path_history(conn, path, ts);
-
   if (!pref_addr_migration || validated_path) {
-    /* Restore the maximum UDP payload size of the validated path
-       before resetting congestion state because it derives its
-       parameters (e.g., send_quantum lower bound) from it. */
-    if (validated_path) {
-      ngtcp2_dcid_apply_validated_path(&dcid, validated_path);
-    }
-
     if (conn->dcid.current.flags & NGTCP2_DCID_FLAG_PATH_VALIDATED) {
       ngtcp2_conn_add_path_history(conn, &conn->dcid.current, ts);
       /* Now validated_path may point to the different object. */
