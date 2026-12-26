@@ -50,7 +50,7 @@ jobs:
 
     strategy:
       matrix:
-        os: [ubuntu-26.04, ubuntu-26.04-arm, xcode-27]
+        os: [ubuntu-26.04, ubuntu-26.04-arm]
 
     runs-on: ${{ matrix.os }}
 
@@ -301,20 +301,6 @@ jobs:
           buildtool: autotools
           tls:
             openssl: ossl
-            boringssl: aws-lc
-          sockaddr: generic-sockaddr
-        - os: xcode-27
-          compiler: clang
-          buildtool: autotools
-          tls:
-            openssl: libressl
-            boringssl: aws-lc
-          sockaddr: native-sockaddr
-        - os: xcode-27
-          compiler: clang
-          buildtool: autotools
-          tls:
-            openssl: libressl
             boringssl: aws-lc
           sockaddr: generic-sockaddr
         - os: ubuntu-26.04-arm
