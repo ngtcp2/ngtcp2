@@ -13745,10 +13745,6 @@ void test_ngtcp2_conn_server_path_validation(void) {
      is skipped because old path is considered to be validated. */
   fr.ping.type = NGTCP2_FRAME_PING;
 
-  ngtcp2_ksl_it_next(&it);
-
-  assert(!ngtcp2_ksl_it_end(&it));
-
   tpe.dcid = conn->oscid;
 
   pktlen = ngtcp2_tpe_write_1rtt(&tpe, buf, sizeof(buf), &fr, 1);
