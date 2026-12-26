@@ -85,15 +85,13 @@ static void bbr_init_round_counting(ngtcp2_cc_bbr *bbr);
 
 static void bbr_reset_full_bw(ngtcp2_cc_bbr *bbr);
 
-static void bbr_init_pacing_rate(const ngtcp2_cc_bbr *bbr,
-                                 ngtcp2_conn_stat *cstat);
+static void bbr_init_pacing_rate(ngtcp2_cc_bbr *bbr, ngtcp2_conn_stat *cstat);
 
-static void bbr_set_pacing_rate_with_gain(const ngtcp2_cc_bbr *bbr,
+static void bbr_set_pacing_rate_with_gain(ngtcp2_cc_bbr *bbr,
                                           ngtcp2_conn_stat *cstat,
                                           uint64_t pacing_gain_h);
 
-static void bbr_set_pacing_rate(const ngtcp2_cc_bbr *bbr,
-                                ngtcp2_conn_stat *cstat);
+static void bbr_set_pacing_rate(ngtcp2_cc_bbr *bbr, ngtcp2_conn_stat *cstat);
 
 static void bbr_enter_startup(ngtcp2_cc_bbr *bbr);
 
@@ -321,6 +319,7 @@ static void bbr_on_init(ngtcp2_cc_bbr *bbr, ngtcp2_conn_stat *cstat,
   bbr_reset_shortterm_model(bbr);
   bbr_init_round_counting(bbr);
   bbr_reset_full_bw(bbr);
+  bbr->has_seen_rtt = 0;
   bbr_init_pacing_rate(bbr, cstat);
   bbr_enter_startup(bbr);
 
@@ -447,20 +446,28 @@ static void bbr_check_startup_high_loss(ngtcp2_cc_bbr *bbr,
   bbr->inflight_longterm = ngtcp2_max(bbr->bdp, bbr->inflight_latest);
 }
 
-static void bbr_init_pacing_rate(const ngtcp2_cc_bbr *bbr,
-                                 ngtcp2_conn_stat *cstat) {
-  cstat->pacing_interval_m =
-    ngtcp2_max(((cstat->first_rtt_sample_ts == UINT64_MAX ? NGTCP2_MILLISECONDS
-                                                          : cstat->smoothed_rtt)
-                << 10) *
-                 100 / NGTCP2_BBR_STARTUP_PACING_GAIN_H / bbr->initial_cwnd,
-               1);
+static void bbr_init_pacing_rate(ngtcp2_cc_bbr *bbr, ngtcp2_conn_stat *cstat) {
+  uint64_t rtt;
+
+  if (cstat->first_rtt_sample_ts != UINT64_MAX) {
+    rtt = cstat->smoothed_rtt;
+    bbr->has_seen_rtt = 1;
+  } else {
+    rtt = NGTCP2_MILLISECONDS;
+  }
+
+  cstat->pacing_interval_m = ngtcp2_max(
+    (rtt << 10) * 100 / NGTCP2_BBR_STARTUP_PACING_GAIN_H / cstat->cwnd, 1);
 }
 
-static void bbr_set_pacing_rate_with_gain(const ngtcp2_cc_bbr *bbr,
+static void bbr_set_pacing_rate_with_gain(ngtcp2_cc_bbr *bbr,
                                           ngtcp2_conn_stat *cstat,
                                           uint64_t pacing_gain_h) {
   uint64_t interval_m;
+
+  if (!bbr->has_seen_rtt && cstat->first_rtt_sample_ts != UINT64_MAX) {
+    bbr_init_pacing_rate(bbr, cstat);
+  }
 
   if (bbr->bw == 0) {
     return;
@@ -475,8 +482,7 @@ static void bbr_set_pacing_rate_with_gain(const ngtcp2_cc_bbr *bbr,
   }
 }
 
-static void bbr_set_pacing_rate(const ngtcp2_cc_bbr *bbr,
-                                ngtcp2_conn_stat *cstat) {
+static void bbr_set_pacing_rate(ngtcp2_cc_bbr *bbr, ngtcp2_conn_stat *cstat) {
   bbr_set_pacing_rate_with_gain(bbr, cstat, bbr->pacing_gain_h);
 }
 
