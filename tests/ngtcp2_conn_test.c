@@ -642,6 +642,120 @@ static int recv_crypto_data_client_handshake(
   }
 }
 
+static int recv_crypto_data_client_handshake_no_tp(
+  ngtcp2_conn *conn, ngtcp2_encryption_level encryption_level, uint64_t offset,
+  const uint8_t *data, size_t datalen, void *user_data) {
+  int rv;
+  (void)offset;
+  (void)data;
+  (void)datalen;
+  (void)user_data;
+
+  switch (encryption_level) {
+  case NGTCP2_ENCRYPTION_LEVEL_INITIAL:
+    ngtcp2_conn_set_crypto_ctx(conn, &fake_crypto_ctx);
+
+    ngtcp2_conn_install_rx_handshake_key(conn, &null_aead_ctx, null_iv,
+                                         sizeof(null_iv), &null_hp_ctx);
+    ngtcp2_conn_install_tx_handshake_key(conn, &null_aead_ctx, null_iv,
+                                         sizeof(null_iv), &null_hp_ctx);
+
+    return 0;
+  case NGTCP2_ENCRYPTION_LEVEL_HANDSHAKE:
+    if (conn->flags & NGTCP2_CONN_FLAG_TLS_HANDSHAKE_COMPLETED) {
+      return 0;
+    }
+
+    ngtcp2_conn_install_rx_key(conn, null_secret, sizeof(null_secret),
+                               &null_aead_ctx, null_iv, sizeof(null_iv),
+                               &null_hp_ctx);
+    ngtcp2_conn_install_tx_key(conn, null_secret, sizeof(null_secret),
+                               &null_aead_ctx, null_iv, sizeof(null_iv),
+                               &null_hp_ctx);
+
+    rv = ngtcp2_conn_submit_crypto_data(conn, NGTCP2_ENCRYPTION_LEVEL_HANDSHAKE,
+                                        null_data, 57);
+
+    assert_int(0, ==, rv);
+
+    ngtcp2_conn_tls_handshake_completed(conn);
+
+    return 0;
+  default:
+    return 0;
+  }
+}
+
+static int recv_crypto_data_client_handshake_no_tp_rx_only(
+  ngtcp2_conn *conn, ngtcp2_encryption_level encryption_level, uint64_t offset,
+  const uint8_t *data, size_t datalen, void *user_data) {
+  (void)offset;
+  (void)data;
+  (void)datalen;
+  (void)user_data;
+
+  switch (encryption_level) {
+  case NGTCP2_ENCRYPTION_LEVEL_INITIAL:
+    ngtcp2_conn_set_crypto_ctx(conn, &fake_crypto_ctx);
+
+    ngtcp2_conn_install_rx_handshake_key(conn, &null_aead_ctx, null_iv,
+                                         sizeof(null_iv), &null_hp_ctx);
+    ngtcp2_conn_install_tx_handshake_key(conn, &null_aead_ctx, null_iv,
+                                         sizeof(null_iv), &null_hp_ctx);
+
+    return 0;
+  case NGTCP2_ENCRYPTION_LEVEL_HANDSHAKE:
+    if (conn->pktns.crypto.rx.ckm) {
+      return 0;
+    }
+
+    ngtcp2_conn_install_rx_key(conn, null_secret, sizeof(null_secret),
+                               &null_aead_ctx, null_iv, sizeof(null_iv),
+                               &null_hp_ctx);
+
+    return 0;
+  default:
+    return 0;
+  }
+}
+
+static int recv_crypto_data_server_handshake_no_tp(
+  ngtcp2_conn *conn, ngtcp2_encryption_level encryption_level, uint64_t offset,
+  const uint8_t *data, size_t datalen, void *user_data) {
+  int rv;
+  (void)offset;
+  (void)data;
+  (void)datalen;
+  (void)user_data;
+
+  switch (encryption_level) {
+  case NGTCP2_ENCRYPTION_LEVEL_INITIAL:
+    rv = ngtcp2_conn_submit_crypto_data(conn, NGTCP2_ENCRYPTION_LEVEL_INITIAL,
+                                        null_data, 179);
+
+    assert_int(0, ==, rv);
+
+    return 0;
+  case NGTCP2_ENCRYPTION_LEVEL_HANDSHAKE:
+    if (conn->flags & NGTCP2_CONN_FLAG_TLS_HANDSHAKE_COMPLETED) {
+      return 0;
+    }
+
+    ngtcp2_conn_install_rx_key(conn, null_secret, sizeof(null_secret),
+                               &null_aead_ctx, null_iv, sizeof(null_iv),
+                               &null_hp_ctx);
+    ngtcp2_conn_install_tx_key(conn, null_secret, sizeof(null_secret),
+                               &null_aead_ctx, null_iv, sizeof(null_iv),
+                               &null_hp_ctx);
+
+    ngtcp2_conn_tls_handshake_completed(conn);
+
+    return 0;
+  default:
+    return 0;
+  }
+}
+
 static int update_key(ngtcp2_conn *conn, uint8_t *rx_secret, uint8_t *tx_secret,
                       ngtcp2_crypto_aead_ctx *rx_aead_ctx, uint8_t *rx_iv,
                       ngtcp2_crypto_aead_ctx *tx_aead_ctx, uint8_t *tx_iv,
@@ -6515,6 +6629,7 @@ void test_ngtcp2_conn_handshake_error(void) {
   int rv;
   ngtcp2_tpe tpe;
   ngtcp2_callbacks callbacks;
+  ngtcp2_transport_params params;
   conn_options opts;
 
   /* client side */
@@ -6608,6 +6723,187 @@ void test_ngtcp2_conn_handshake_error(void) {
   rv = ngtcp2_conn_read_pkt(conn, &null_path.path, NULL, buf, pktlen, ++t);
 
   assert_int(NGTCP2_ERR_DROP_CONN, ==, rv);
+
+  ngtcp2_conn_del(conn);
+
+  /* Client TLS handshake completes without remote transport parameters
+     while a 1-RTT packet is buffered. */
+  client_default_callbacks(&callbacks);
+  callbacks.recv_crypto_data = recv_crypto_data_client_handshake_no_tp;
+  client_default_transport_params(&params);
+  params.initial_max_streams_bidi = 1;
+
+  opts = (conn_options){
+    .callbacks = &callbacks,
+    .params = &params,
+  };
+
+  setup_handshake_client_with_options(&conn, opts);
+  ngtcp2_tpe_init_conn(&tpe, conn);
+  tpe.app.ckm = &null_ckm;
+
+  spktlen = ngtcp2_conn_write_pkt(conn, NULL, NULL, buf, sizeof(buf), ++t);
+
+  assert_ptrdiff(0, <, spktlen);
+
+  fr.stream = (ngtcp2_stream){
+    .type = NGTCP2_FRAME_STREAM,
+    .stream_id = 1,
+    .datacnt = 1,
+    .data =
+      &(ngtcp2_vec){
+        .base = null_data,
+        .len = 64,
+      },
+  };
+
+  pktlen = ngtcp2_tpe_write_1rtt(&tpe, buf, sizeof(buf), &fr, 1);
+
+  rv = ngtcp2_conn_read_pkt(conn, &null_path.path, NULL, buf, pktlen, ++t);
+
+  assert_int(0, ==, rv);
+  assert_not_null(conn->pktns.rx.buffed_pkts);
+
+  fr.stream = (ngtcp2_stream){
+    .type = NGTCP2_FRAME_CRYPTO,
+    .datacnt = 1,
+    .data =
+      &(ngtcp2_vec){
+        .base = null_data,
+        .len = 128,
+      },
+  };
+
+  pktlen = ngtcp2_tpe_write_initial(&tpe, buf, sizeof(buf), &fr, 1);
+
+  rv = ngtcp2_conn_read_pkt(conn, &null_path.path, NULL, buf, pktlen, ++t);
+
+  assert_int(0, ==, rv);
+
+  tpe.handshake.ckm = conn->hs_pktns->crypto.rx.ckm;
+
+  pktlen = ngtcp2_tpe_write_handshake(&tpe, buf, sizeof(buf), &fr, 1);
+
+  rv = ngtcp2_conn_read_pkt(conn, &null_path.path, NULL, buf, pktlen, ++t);
+
+  assert_int(NGTCP2_ERR_REQUIRED_TRANSPORT_PARAM, ==, rv);
+  assert_false(ngtcp2_conn_get_handshake_completed2(conn));
+  assert_uint64(UINT64_MAX, !=, ngtcp2_conn_get_expiry2(conn));
+
+  ngtcp2_conn_del(conn);
+
+  /* Client installs 1-RTT rx key without remote transport parameters
+     and receives coalesced Handshake + 1-RTT packets. */
+  client_default_callbacks(&callbacks);
+  callbacks.recv_crypto_data = recv_crypto_data_client_handshake_no_tp_rx_only;
+  client_default_transport_params(&params);
+  params.initial_max_streams_bidi = 1;
+
+  opts = (conn_options){
+    .callbacks = &callbacks,
+    .params = &params,
+  };
+
+  setup_handshake_client_with_options(&conn, opts);
+  ngtcp2_tpe_init_conn(&tpe, conn);
+  tpe.app.ckm = &null_ckm;
+
+  spktlen = ngtcp2_conn_write_pkt(conn, NULL, NULL, buf, sizeof(buf), ++t);
+
+  assert_ptrdiff(0, <, spktlen);
+
+  fr.stream = (ngtcp2_stream){
+    .type = NGTCP2_FRAME_CRYPTO,
+    .datacnt = 1,
+    .data =
+      &(ngtcp2_vec){
+        .base = null_data,
+        .len = 128,
+      },
+  };
+
+  pktlen = ngtcp2_tpe_write_initial(&tpe, buf, sizeof(buf), &fr, 1);
+
+  rv = ngtcp2_conn_read_pkt(conn, &null_path.path, NULL, buf, pktlen, ++t);
+
+  assert_int(0, ==, rv);
+
+  tpe.handshake.ckm = conn->hs_pktns->crypto.rx.ckm;
+
+  pktlen = ngtcp2_tpe_write_handshake(&tpe, buf, sizeof(buf), &fr, 1);
+
+  fr.stream = (ngtcp2_stream){
+    .type = NGTCP2_FRAME_STREAM,
+    .stream_id = 1,
+    .datacnt = 1,
+    .data =
+      &(ngtcp2_vec){
+        .base = null_data,
+        .len = 64,
+      },
+  };
+
+  pktlen +=
+    ngtcp2_tpe_write_1rtt(&tpe, buf + pktlen, sizeof(buf) - pktlen, &fr, 1);
+
+  rv = ngtcp2_conn_read_pkt(conn, &null_path.path, NULL, buf, pktlen, ++t);
+
+  assert_int(NGTCP2_ERR_REQUIRED_TRANSPORT_PARAM, ==, rv);
+
+  ngtcp2_conn_del(conn);
+
+  /* Server TLS handshake completes without remote transport parameters,
+     followed by expiry query. */
+  server_default_callbacks(&callbacks);
+  callbacks.recv_client_initial =
+    recv_client_initial_no_remote_transport_params;
+  callbacks.recv_crypto_data = recv_crypto_data_server_handshake_no_tp;
+
+  opts = (conn_options){
+    .callbacks = &callbacks,
+  };
+
+  setup_handshake_server_with_options(&conn, opts);
+  ngtcp2_tpe_init_conn_handshake_server(&tpe, conn, &null_ckm);
+
+  fr.stream = (ngtcp2_stream){
+    .type = NGTCP2_FRAME_CRYPTO,
+    .datacnt = 1,
+    .data =
+      &(ngtcp2_vec){
+        .base = null_data,
+        .len = 1200,
+      },
+  };
+
+  pktlen = ngtcp2_tpe_write_initial(&tpe, buf, sizeof(buf), &fr, 1);
+
+  rv = ngtcp2_conn_read_pkt(conn, &null_path.path, NULL, buf, pktlen, ++t);
+
+  assert_int(0, ==, rv);
+
+  spktlen = ngtcp2_conn_write_pkt(conn, NULL, NULL, buf, sizeof(buf), ++t);
+
+  assert_ptrdiff(0, <, spktlen);
+
+  ngtcp2_tpe_init_conn(&tpe, conn);
+
+  fr.stream = (ngtcp2_stream){
+    .type = NGTCP2_FRAME_CRYPTO,
+    .datacnt = 1,
+    .data =
+      &(ngtcp2_vec){
+        .base = null_data,
+        .len = 128,
+      },
+  };
+
+  pktlen = ngtcp2_tpe_write_handshake(&tpe, buf, sizeof(buf), &fr, 1);
+
+  rv = ngtcp2_conn_read_pkt(conn, &null_path.path, NULL, buf, pktlen, ++t);
+
+  assert_int(NGTCP2_ERR_REQUIRED_TRANSPORT_PARAM, ==, rv);
+  assert_uint64(UINT64_MAX, !=, ngtcp2_conn_get_expiry2(conn));
 
   ngtcp2_conn_del(conn);
 }
