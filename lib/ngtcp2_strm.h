@@ -55,8 +55,7 @@ typedef struct ngtcp2_frame_chain ngtcp2_frame_chain;
    also set. */
 #define NGTCP2_STRM_FLAG_RESET_STREAM 0x04U
 /* NGTCP2_STRM_FLAG_RESET_STREAM_RECVED indicates that RESET_STREAM is
-   received from the remote endpoint.  In this case,
-   NGTCP2_STRM_FLAG_SHUT_RD is also set. */
+   received from the remote endpoint. */
 #define NGTCP2_STRM_FLAG_RESET_STREAM_RECVED 0x08U
 /* NGTCP2_STRM_FLAG_STOP_SENDING indicates that STOP_SENDING is sent
    from the local endpoint. */
@@ -168,6 +167,9 @@ struct ngtcp2_strm {
            This field is eventually passed to ngtcp2_stream_close2
            callback as tx_app_error_code parameter. */
         uint64_t reset_stream_app_error_code;
+        /* reset_stream_at is an offset, and stream data up to the
+           offset must be acknowledged before closing the stream. */
+        uint64_t reset_stream_at;
       } tx;
 
       struct {
@@ -197,6 +199,9 @@ struct ngtcp2_strm {
            is eventually passed to ngtcp2_stream_close2 callback as
            rx_app_error_code parameter. */
         uint64_t app_error_code;
+        /* reliable_offset is the smallest reliable_size of the
+           received RESET_STREAM_AT. */
+        uint64_t reliable_offset;
       } rx;
 
       const ngtcp2_mem *mem;
@@ -393,6 +398,12 @@ int ngtcp2_strm_require_retransmit_max_stream_data(
  */
 int ngtcp2_strm_require_retransmit_stream_data_blocked(
   const ngtcp2_strm *strm, const ngtcp2_stream_data_blocked *fr);
+
+/*
+ * ngtcp2_strm_should_send_max_stream_data returns nonzero if
+ * MAX_STREAM_DATA frame should be sent for |strm|.
+ */
+int ngtcp2_strm_should_send_max_stream_data(const ngtcp2_strm *strm);
 
 /* ngtcp2_strm_discard_ordered_data discards the ordered data starting
    at |rx_offset|.  It stops when it finds a gap, which means that a
