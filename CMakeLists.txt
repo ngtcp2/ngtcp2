@@ -330,17 +330,20 @@ endif()
 
 # Checks for symbols.
 if(HAVE_ENDIAN_H)
-  check_symbol_exists(be64toh "endian.h" HAVE_DECL_BE64TOH)
+  check_symbol_exists(be64toh "endian.h" HAVE_DECL_BE64TOH_IN_ENDIAN_H)
 endif()
-if(NOT HAVE_DECL_BE64TOH AND HAVE_SYS_ENDIAN_H)
-  check_symbol_exists(be64toh "sys/endian.h" HAVE_DECL_BE64TOH)
+if(NOT HAVE_DECL_BE64TOH_IN_ENDIAN_H AND HAVE_SYS_ENDIAN_H)
+  check_symbol_exists(be64toh "sys/endian.h" HAVE_DECL_BE64TOH_IN_SYS_ENDIAN_H)
+endif()
+if(HAVE_DECL_BE64TOH_IN_ENDIAN_H OR HAVE_DECL_BE64TOH_IN_SYS_ENDIAN_H)
+  set(HAVE_DECL_BE64TOH 1)
 endif()
 
 check_symbol_exists(bswap_64 "byteswap.h" HAVE_DECL_BSWAP_64)
 check_symbol_exists(explicit_bzero "string.h" HAVE_EXPLICIT_BZERO)
 check_symbol_exists(memset_s "string.h" HAVE_MEMSET_S)
 
-if(${CMAKE_C_BYTE_ORDER} STREQUAL "BIG_ENDIAN")
+if(CMAKE_C_BYTE_ORDER STREQUAL "BIG_ENDIAN")
   set(WORDS_BIGENDIAN 1)
 endif()
 
