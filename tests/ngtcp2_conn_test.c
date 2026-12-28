@@ -918,6 +918,17 @@ static int version_negotiation(ngtcp2_conn *conn, uint32_t version,
   return 0;
 }
 
+static int version_negotiation_failure(ngtcp2_conn *conn, uint32_t version,
+                                       const ngtcp2_cid *client_dcid,
+                                       void *user_data) {
+  (void)conn;
+  (void)version;
+  (void)client_dcid;
+  (void)user_data;
+
+  return NGTCP2_ERR_CALLBACK_FAILURE;
+}
+
 static int lost_datagram(ngtcp2_conn *conn, uint64_t dgram_id,
                          void *user_data) {
   my_user_data *ud = user_data;
@@ -20876,6 +20887,7 @@ void test_ngtcp2_conn_version_negotiation(void) {
   ngtcp2_tpe tpe;
   ngtcp2_callbacks callbacks;
   conn_options opts;
+  ngtcp2_ccerr ccerr;
 
   ngtcp2_put_uint32be(&available_versions[0], NGTCP2_PROTO_VER_V1);
   ngtcp2_put_uint32be(&available_versions[4], NGTCP2_PROTO_VER_V2);
@@ -21030,6 +21042,64 @@ void test_ngtcp2_conn_version_negotiation(void) {
   ngtcp2_get_uint32be(&version, &buf[1]);
 
   assert_uint32(NGTCP2_PROTO_VER_V2, ==, version);
+
+  ngtcp2_conn_del(conn);
+
+  /* Server chooses QUIC v2 as the negotiated version, but fails to
+     generate new Initial keys.  It can still send CONNECTION_CLOSE. */
+  server_default_callbacks(&callbacks);
+  callbacks.recv_client_initial =
+    recv_client_initial_no_remote_transport_params;
+  callbacks.version_negotiation = version_negotiation_failure;
+
+  opts = (conn_options){
+    .callbacks = &callbacks,
+  };
+
+  setup_handshake_server_with_options(&conn, opts);
+  ngtcp2_tpe_init_conn_handshake_server(&tpe, conn, &null_ckm);
+
+  fr.stream = (ngtcp2_stream){
+    .type = NGTCP2_FRAME_CRYPTO,
+    .datacnt = 1,
+    .data =
+      &(ngtcp2_vec){
+        .base = null_data,
+        .len = 1233,
+      },
+  };
+
+  pktlen = ngtcp2_tpe_write_initial(&tpe, buf, sizeof(buf), &fr, 1);
+
+  rv = ngtcp2_conn_read_pkt(conn, &null_path.path, NULL, buf, pktlen, ++t);
+
+  assert_int(0, ==, rv);
+
+  ngtcp2_transport_params_default(&remote_params);
+  ngtcp2_cid_init(&remote_params.initial_scid, conn->dcid.current.cid.data,
+                  conn->dcid.current.cid.datalen);
+  remote_params.initial_scid_present = 1;
+  remote_params.version_info_present = 1;
+  remote_params.version_info.chosen_version = NGTCP2_PROTO_VER_V1;
+  remote_params.version_info.available_versions = available_versions;
+  remote_params.version_info.available_versionslen = sizeof(available_versions);
+
+  rv = ngtcp2_conn_set_remote_transport_params(conn, &remote_params);
+
+  assert_int(NGTCP2_ERR_CALLBACK_FAILURE, ==, rv);
+  assert_null(conn->vneg.rx.ckm);
+  assert_null(conn->vneg.tx.ckm);
+
+  ngtcp2_ccerr_set_liberr(&ccerr, rv, NULL, 0);
+
+  spktlen = ngtcp2_conn_write_connection_close(conn, NULL, NULL, buf,
+                                               sizeof(buf), &ccerr, ++t);
+
+  assert_ptrdiff(0, <, spktlen);
+
+  ngtcp2_get_uint32be(&version, &buf[1]);
+
+  assert_uint32(NGTCP2_PROTO_VER_V1, ==, version);
 
   ngtcp2_conn_del(conn);
 
