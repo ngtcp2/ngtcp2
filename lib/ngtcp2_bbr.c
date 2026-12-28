@@ -538,13 +538,15 @@ static void bbr_handle_ecn(ngtcp2_cc_bbr *bbr, ngtcp2_conn_stat *cstat,
 
 static void bbr_update_on_ack(ngtcp2_cc_bbr *bbr, ngtcp2_conn_stat *cstat,
                               const ngtcp2_cc_ack *ack, ngtcp2_tstamp ts) {
-  uint64_t prior_cwnd = cstat->cwnd;
+  uint64_t prior_cwnd;
 
   if (ack->bytes_delivered) {
     bbr_update_model_and_state(bbr, cstat, ack, ts);
   }
 
   bbr_handle_recovery(bbr, cstat, ack);
+
+  prior_cwnd = cstat->cwnd;
 
   if (ack->ecn_ce) {
     bbr_handle_ecn(bbr, cstat, ack, prior_cwnd, ts);

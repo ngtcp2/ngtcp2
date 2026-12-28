@@ -45,6 +45,7 @@ static const MunitTest tests[] = {
   munit_void_test(test_ngtcp2_rtb_bbr_ecn),
   munit_void_test(test_ngtcp2_rtb_bbr_rtt),
   munit_void_test(test_ngtcp2_rtb_bbr_recovery_exit),
+  munit_void_test(test_ngtcp2_rtb_bbr_ecn_recovery_exit),
   munit_void_test(test_ngtcp2_rtb_bbr_startup_high_loss),
   munit_void_test(test_ngtcp2_rtb_bbr_ack_aggregation),
   munit_void_test(test_ngtcp2_rst_delivery_rate),
@@ -1037,6 +1038,33 @@ void test_ngtcp2_rtb_bbr_recovery_exit(void) {
   assert_size(1, ==, app->rtb.num_lost_pkts);
   assert_false(bbr.in_loss_recovery);
   assert_uint64(UINT64_MAX, ==, bbr.round_count_at_recovery);
+
+  free_cc_test_conn(&conn);
+}
+
+void test_ngtcp2_rtb_bbr_ecn_recovery_exit(void) {
+  ngtcp2_conn conn = {0};
+  ngtcp2_conn_stat *cstat = &conn.cstat;
+  ngtcp2_cc_bbr bbr;
+  ngtcp2_pcg32 pcg;
+  ngtcp2_cc_ack ack = {
+    .latest_acked_pkt_sent_ts = 20 * NGTCP2_MILLISECONDS,
+    .ecn_ce = 1,
+  };
+  uint64_t prior_cwnd;
+
+  init_bbr_test_conn(&conn, &bbr, &pcg);
+  prior_cwnd = cstat->cwnd;
+  cstat->cwnd = prior_cwnd * 3 / 4;
+  cstat->congestion_recovery_start_ts = 10 * NGTCP2_MILLISECONDS;
+  bbr.prior_cwnd = prior_cwnd;
+  bbr.in_loss_recovery = 1;
+
+  bbr.cc.on_ack_recv(&bbr.cc, cstat, &ack, 30 * NGTCP2_MILLISECONDS);
+
+  assert_false(bbr.in_loss_recovery);
+  assert_uint64(prior_cwnd * 7 / 10, ==, bbr.inflight_shortterm);
+  assert_uint64(prior_cwnd * 7 / 10, ==, cstat->cwnd);
 
   free_cc_test_conn(&conn);
 }
