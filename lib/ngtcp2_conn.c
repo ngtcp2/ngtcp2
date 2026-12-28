@@ -12177,6 +12177,7 @@ int ngtcp2_conn_set_remote_transport_params(
   ngtcp2_conn *conn, const ngtcp2_transport_params *params) {
   const ngtcp2_preferred_addr *paddr;
   ngtcp2_stateless_reset_token token;
+  uint32_t negotiated_version;
   int rv;
 
   /* We expect this function is called once per QUIC connection, but
@@ -12229,15 +12230,20 @@ int ngtcp2_conn_set_remote_transport_params(
         return NGTCP2_ERR_VERSION_NEGOTIATION_FAILURE;
       }
 
-      conn->negotiated_version =
+      negotiated_version =
         ngtcp2_conn_server_negotiate_version(conn, &params->version_info);
-      if (conn->negotiated_version != conn->client_chosen_version) {
-        rv = conn_call_version_negotiation(conn, conn->negotiated_version,
-                                           &conn->rcid);
+      if (negotiated_version != conn->client_chosen_version) {
+        rv =
+          conn_call_version_negotiation(conn, negotiated_version, &conn->rcid);
         if (rv != 0) {
           return rv;
         }
       }
+
+      /* Set the negotiated version after its Initial keys have been
+         installed.  Otherwise, sending CONNECTION_CLOSE after the
+         failure above looks for the keys that do not exist. */
+      conn->negotiated_version = negotiated_version;
     } else {
       conn->negotiated_version = conn->client_chosen_version;
     }
