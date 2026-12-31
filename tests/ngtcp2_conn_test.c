@@ -17629,6 +17629,8 @@ void test_ngtcp2_conn_write_connection_close(void) {
   const uint8_t *p;
   ngtcp2_ccerr ccerr;
   ngtcp2_cid dcid, scid;
+  ngtcp2_settings settings;
+  static const uint8_t token[] = "this is token";
   ngtcp2_transport_params remote_params;
   conn_options opts;
 
@@ -17651,6 +17653,39 @@ void test_ngtcp2_conn_write_connection_close(void) {
 
   assert_ptrdiff(0, <, shdlen);
   assert_uint8(NGTCP2_PKT_INITIAL, ==, hd.type);
+  assert_ptrdiff(shdlen + (ngtcp2_ssize)hd.len, ==, spktlen);
+
+  ngtcp2_conn_del(conn);
+
+  /* Client only Initial key with token */
+  client_default_settings(&settings);
+
+  settings.token = token;
+  settings.tokenlen = sizeof(token);
+
+  opts = (conn_options){
+    .settings = &settings,
+  };
+
+  setup_handshake_client_with_options(&conn, opts);
+
+  spktlen = ngtcp2_conn_write_pkt(conn, NULL, NULL, buf, sizeof(buf), 0);
+
+  assert_ptrdiff(0, <, spktlen);
+
+  ngtcp2_ccerr_set_transport_error(&ccerr, NGTCP2_NO_ERROR, NULL, 0);
+
+  spktlen = ngtcp2_conn_write_connection_close(conn, NULL, NULL, buf,
+                                               sizeof(buf), &ccerr, 0);
+
+  assert_ptrdiff(NGTCP2_MAX_UDP_PAYLOAD_SIZE, <=, spktlen);
+
+  shdlen = ngtcp2_pkt_decode_hd_long(&hd, buf, (size_t)spktlen);
+
+  assert_ptrdiff(0, <, shdlen);
+  assert_uint8(NGTCP2_PKT_INITIAL, ==, hd.type);
+  assert_size(sizeof(token), ==, hd.tokenlen);
+  assert_memory_equal(sizeof(token), token, hd.token);
   assert_ptrdiff(shdlen + (ngtcp2_ssize)hd.len, ==, spktlen);
 
   ngtcp2_conn_del(conn);
